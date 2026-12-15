@@ -152,3 +152,22 @@ export function coachingDecisions(input: EngineInput, offers: PlateauOffer[]): D
   if (dietBreakDue(input)) out.push({ ruleId: 'nutrition.dietBreak', tier: 6, date: input.today, explanation: '12 weeks in a deficit. A 1–2 week maintenance break is available in Coach settings.' });
   return out;
 }
+
+/** Pull-up assist countdown: kg of assistance left and a rough ETA from the last 6 weeks' trend. */
+export function pullupCountdown(sessions: SessionLog[], today: ISODate): { assistKg: number; kgPerWeek: number | null; weeksLeft: number | null } | null {
+  const pts = sessions
+    .map((s) => {
+      const sets = s.sets.filter((x) => x.exerciseId === 'assisted_pullup' && !x.warmup && x.reps >= 5);
+      return sets.length ? { date: s.date, kg: Math.min(...sets.map((x) => x.weightKg)) } : null;
+    })
+    .filter((p): p is { date: ISODate; kg: number } => !!p)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  if (!pts.length) return null;
+  const last = pts[pts.length - 1];
+  const window = pts.filter((p) => diffDays(today, p.date) <= 42);
+  const first = window[0] ?? last;
+  const weeks = diffDays(last.date, first.date) / 7;
+  const kgPerWeek = weeks >= 2 ? (first.kg - last.kg) / weeks : null;
+  const weeksLeft = kgPerWeek && kgPerWeek > 0 ? Math.ceil(last.kg / kgPerWeek) : null;
+  return { assistKg: last.kg, kgPerWeek: kgPerWeek == null ? null : Math.round(kgPerWeek * 10) / 10, weeksLeft };
+}

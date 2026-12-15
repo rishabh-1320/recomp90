@@ -2,10 +2,11 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { GYM_WARMUP, RUN_WARMUP, getExercise, planSession, type PlannedDay, type Readiness } from '@/engine';
+import { GYM_WARMUP, RUN_WARMUP, evaluateGoal, getExercise, planSession, type PlannedDay, type Readiness } from '@/engine';
 import { useEngine } from '@/state/engine';
-import { getCheckIn, saveCheckIn, startSession, today, type Variant } from '@/data/repo';
-import { Btn, Card, Chip, Divider, Pill, Row, Screen, T } from '@/ui/kit';
+import { getCheckIn, getFlag, getGoalCycle, saveCheckIn, setFlag, startSession, today, type GoalCycleRecord, type Variant } from '@/data/repo';
+import { backupAgeDays } from '@/integrations/autobackup';
+import { Btn, Card, Chip, Divider, Pill, ProgressBar, Row, Screen, T } from '@/ui/kit';
 import { C, readinessColor, S } from '@/ui/theme';
 import { dayLabel, prescriptionLine } from '@/ui/format';
 
@@ -15,12 +16,19 @@ export default function TodayScreen() {
   const [express, setExpress] = useState(false);
   const [busy, setBusy] = useState(false);
   const [rating, setRating] = useState<Readiness | null>(null);
+  const [goals, setGoals] = useState<GoalCycleRecord | null>(null);
+  const [backup, setBackup] = useState<{ dir: boolean; age: number | null; restoreDismissed: boolean }>({ dir: true, age: 0, restoreDismissed: true });
+  const cycleIndex = output?.goalCycle.index;
 
   useFocusEffect(
     useCallback(() => {
       refresh();
       getCheckIn(db, today()).then((c) => setRating(c?.readiness ?? null));
-    }, [db, refresh]),
+      (async () => {
+        setBackup({ dir: !!(await getFlag(db, 'backupDir')), age: await backupAgeDays(db), restoreDismissed: !!(await getFlag(db, 'restoreDismissed')) });
+        if (cycleIndex != null) setGoals(await getGoalCycle(db, cycleIndex));
+      })();
+    }, [db, refresh, cycleIndex]),
   );
 
   if (error) return <Screen><T color={C.red}>{error}</T></Screen>;
@@ -64,6 +72,36 @@ export default function TodayScreen() {
           {output.deload ? <Pill text="Deload" color={C.yellow} /> : <T k="muted">Block {output.block} · wk {output.blockWeek}</T>}
         </View>
       </Row>
+
+      {!backup.restoreDismissed && input.sessions.length === 0 && input.checkIns.length === 0 ? (
+        <Card accent={C.blue}>
+          <T k="h3">New phone or reinstall?</T>
+          <T k="muted">Restore your backup in Coach → Import backup. Otherwise start fresh.</T>
+          <Row>
+            <Btn small title="Restore backup" onPress={() => router.push('/settings')} />
+            <Btn small kind="ghost" title="Start fresh" onPress={async () => {
+              await setFlag(db, 'restoreDismissed', '1');
+              setBackup({ ...backup, restoreDismissed: true });
+            }} />
+          </Row>
+        </Card>
+      ) : null}
+
+      {input.sessions.length > 3 && (!backup.dir || (backup.age ?? 99) > 14) ? (
+        <Card accent={C.yellow}>
+          <T k="h3">{backup.dir ? `Last backup ${backup.age ?? '?'} days ago` : 'No automatic backup yet'}</T>
+          <T k="muted">Your data lives only on this phone. Set a weekly backup folder.</T>
+          <Btn small title="Set up backup" onPress={() => router.push('/connections')} />
+        </Card>
+      ) : null}
+
+      {output.testWeek ? (
+        <Card accent={C.blue}>
+          <T k="h3">Test week</T>
+          <T k="muted">Light sessions. Log max push-ups, max pull-ups, a 5 km time trial, dead hang, full measurements and photos.</T>
+          <Btn small title="Log benchmarks" onPress={() => router.push('/measure')} />
+        </Card>
+      ) : null}
 
       {output.paused ? (
         <Card accent={C.red}>
@@ -168,6 +206,30 @@ export default function TodayScreen() {
         </Row>
         <T k="muted">{output.energy.explanation}</T>
         <Btn small kind="ghost" title="Open meal plan" onPress={() => router.push('/food')} />
+      </Card>
+
+      <Card>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <T k="label">Bi-weekly goals</T>
+          <T k="muted">until {output.goalCycle.end.slice(5)}</T>
+        </Row>
+        {goals ? (
+          goals.goals.map((g) => {
+            const p = evaluateGoal(g, input, output.goalCycle.start, output.goalCycle.end, goals.done.includes(g.id));
+            return (
+              <View key={g.id} style={{ gap: 4 }}>
+                <Row style={{ justifyContent: 'space-between' }}>
+                  <T k="small" style={{ flex: 1 }}>{g.title}</T>
+                  <T k="muted">{p.paused ? 'paused' : p.label}</T>
+                </Row>
+                <ProgressBar progress={p.progress} color={p.hit ? C.accent : p.paused ? C.yellow : C.blue} />
+              </View>
+            );
+          })
+        ) : (
+          <T k="muted">{output.goalCycle.proposed.length} goals proposed for this cycle.</T>
+        )}
+        <Btn small kind="ghost" title={goals ? 'Open goals' : 'Review and accept goals'} onPress={() => router.push('/goals')} />
       </Card>
 
       <Btn kind="ghost" title="Missed a session? Adjust the week" onPress={() => router.push('/reschedule')} />

@@ -3,7 +3,7 @@ import { SCHEMA_VERSION } from './schema';
 
 /** One-file JSON export / import of every table (PRD 10.4, design doc backups). */
 
-const TABLES = ['kv', 'sessions', 'set_logs', 'runs', 'check_ins', 'measurements', 'water_events', 'decisions', 'param_versions', 'overrides', 'meal_logs', 'day_nutrition'] as const;
+const TABLES = ['kv', 'sessions', 'set_logs', 'runs', 'check_ins', 'measurements', 'water_events', 'decisions', 'param_versions', 'overrides', 'meal_logs', 'day_nutrition', 'goal_cycles'] as const;
 
 export interface Backup {
   app: 'recomp90';

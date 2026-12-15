@@ -248,6 +248,19 @@ export interface Measurement {
   bodyFatPct?: number;
   muscleKg?: number;
   hydrationPct?: number;
+  chestCm?: number;
+  armCm?: number;
+  thighCm?: number;
+  hipsCm?: number;
+  /** Local file URIs of progress photos (front, side, back). */
+  photos?: string[];
+  /** Benchmarks (Day 1, test weeks). */
+  maxPushups?: number;
+  maxPullups?: number;
+  /** Assistance kg used for the best pull-up set, if any. */
+  pullupAssistKg?: number;
+  fiveKMin?: number;
+  deadHangSec?: number;
 }
 
 /** Events that shift water weight and freeze the energy model for 2 weeks. */

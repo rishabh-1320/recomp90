@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { useRef, type ReactNode } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { C, S } from './theme';
@@ -104,6 +104,12 @@ export function Stepper({ value, onChange, step, min = 0, unit, format }: { valu
 
 export function NumInput({ value, onChange, format, unit, width = 64 }: { value: number | null; onChange: (v: number) => void; format?: (v: number) => string; unit?: string; width?: number }) {
   const shown = value == null ? '' : format ? format(value) : String(value);
+  const text = useRef(shown);
+  const commit = () => {
+    if (text.current === shown) return;
+    const v = parseFloat(text.current.replace(',', '.'));
+    if (!Number.isNaN(v)) onChange(v);
+  };
   return (
     <View style={{ alignItems: 'center' }}>
       <TextInput
@@ -111,10 +117,15 @@ export function NumInput({ value, onChange, format, unit, width = 64 }: { value:
         defaultValue={shown}
         keyboardType="decimal-pad"
         selectTextOnFocus
-        onEndEditing={(e) => {
-          const v = parseFloat(e.nativeEvent.text.replace(',', '.'));
-          if (!Number.isNaN(v)) onChange(v);
+        onFocus={() => {
+          text.current = shown;
         }}
+        onChangeText={(t) => {
+          text.current = t;
+        }}
+        onEndEditing={commit}
+        onBlur={Platform.OS === 'web' ? commit : undefined}
+        onSubmitEditing={Platform.OS === 'web' ? commit : undefined}
         style={[styles.input, { width }]}
       />
       {unit ? <Text style={styles.unit}>{unit}</Text> : null}
@@ -153,3 +164,11 @@ const styles = StyleSheet.create({
   unit: { color: C.dim, fontSize: 11 },
   pill: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 },
 });
+
+export function ProgressBar({ progress, color = C.accent }: { progress: number; color?: string }) {
+  return (
+    <View style={{ height: 8, borderRadius: 4, backgroundColor: C.cardAlt, overflow: 'hidden' }}>
+      <View style={{ width: `${Math.round(Math.max(0, Math.min(1, progress)) * 100)}%`, height: 8, backgroundColor: color }} />
+    </View>
+  );
+}

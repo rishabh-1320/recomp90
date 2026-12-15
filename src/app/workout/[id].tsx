@@ -15,6 +15,7 @@ import {
   getSets,
   swapExercise,
   updateSet,
+  markFailureTest,
   type SessionRow,
   type SetRow,
 } from '@/data/repo';
@@ -272,6 +273,21 @@ export default function WorkoutScreen() {
                       ))}
                     </Row>
                   </Row>
+                  {live && ex.loadType !== 'barbell' && ex.loadType !== 'bodyweight' && r.id === rows[rows.length - 1].id ? (
+                    <View style={{ gap: 2 }}>
+                      <Chip
+                        label={r.failure_test ? `Failure test: predicted ${r.predicted_reps} reps` : 'Calibrate: take this set to failure'}
+                        selected={!!r.failure_test}
+                        onPress={async () => {
+                          const predicted = r.failure_test ? null : r.reps + (r.rir ?? 2);
+                          setSets((xs) => xs.map((x) => (x.id === r.id ? { ...x, failure_test: predicted == null ? 0 : 1, predicted_reps: predicted } : x)));
+                          await markFailureTest(db, r.id, predicted);
+                          if (predicted != null) await patch(r, { rir: 0 });
+                        }}
+                      />
+                      {r.failure_test ? <T k="muted">Do as many clean reps as you can, then log the real count. The coach learns how accurate your RIR guesses are.</T> : null}
+                    </View>
+                  ) : null}
                   <Btn
                     small
                     kind={r.done ? 'secondary' : 'primary'}

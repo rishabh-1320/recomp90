@@ -14,6 +14,7 @@ type HC = typeof import('react-native-health-connect');
 function hc(): HC | null {
   if (Platform.OS !== 'android') return null;
   // Loaded lazily so web and tests never touch the native module.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
   return require('react-native-health-connect') as HC;
 }
 

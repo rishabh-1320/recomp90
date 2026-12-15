@@ -26,6 +26,7 @@ import {
   type MealLog,
   type MealSlot,
   type MealStatus,
+  type Goal,
 } from '@/engine';
 
 export type Variant = 'live' | 'after';
@@ -46,6 +47,8 @@ export interface SetRow {
   swapped_from: string | null;
   warmup: number;
   logged_at: string | null;
+  failure_test?: number;
+  predicted_reps?: number | null;
 }
 
 export interface SessionRow {
@@ -69,12 +72,12 @@ const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(
 
 // ---------- key/value: profile & params ----------
 
-async function getKv<T>(db: SQLiteDatabase, key: string): Promise<T | null> {
+export async function getKv<T>(db: SQLiteDatabase, key: string): Promise<T | null> {
   const row = await db.getFirstAsync<{ value: string }>('SELECT value FROM kv WHERE key = ?', key);
   return row ? (JSON.parse(row.value) as T) : null;
 }
 
-async function setKv(db: SQLiteDatabase, key: string, value: unknown): Promise<void> {
+export async function setKv(db: SQLiteDatabase, key: string, value: unknown): Promise<void> {
   await db.runAsync('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', key, JSON.stringify(value));
 }
 
@@ -274,6 +277,8 @@ export async function completedSessions(db: SQLiteDatabase): Promise<SessionLog[
       painFlag: !!s.pain_flag,
       swappedFrom: s.swapped_from ?? undefined,
       warmup: !!s.warmup,
+      failureTest: !!s.failure_test,
+      predictedReps: s.predicted_reps ?? undefined,
     })),
   }));
 }
@@ -336,7 +341,9 @@ export async function allCheckIns(db: SQLiteDatabase): Promise<DailyCheckIn[]> {
 }
 
 export async function saveMeasurement(db: SQLiteDatabase, m: Measurement): Promise<void> {
-  await db.runAsync('INSERT OR REPLACE INTO measurements (date, data) VALUES (?, ?)', m.date, JSON.stringify(m));
+  const prev = await db.getFirstAsync<{ data: string }>('SELECT data FROM measurements WHERE date = ?', m.date);
+  const merged = { ...(prev ? JSON.parse(prev.data) : {}), ...m };
+  await db.runAsync('INSERT OR REPLACE INTO measurements (date, data) VALUES (?, ?)', m.date, JSON.stringify(merged));
 }
 
 export async function allMeasurements(db: SQLiteDatabase): Promise<Measurement[]> {
@@ -477,4 +484,36 @@ export async function loadEngineInput(db: SQLiteDatabase, date: ISODate = today(
   ]);
   const merged = await mergeIntake(db, checkIns, profile);
   return { today: date, profile, params, sessions, runs, checkIns: merged, measurements, waterEvents, dayOverrides };
+}
+
+// ---------- failure-test sets ----------
+
+export async function markFailureTest(db: SQLiteDatabase, id: number, predictedReps: number | null): Promise<void> {
+  await db.runAsync('UPDATE set_logs SET failure_test = ?, predicted_reps = ? WHERE id = ?', predictedReps == null ? 0 : 1, predictedReps, id);
+}
+
+// ---------- bi-weekly goals ----------
+
+export interface GoalCycleRecord {
+  idx: number;
+  start: ISODate;
+  goals: Goal[];
+  /** Ids of goals the user ticked by hand (personal goal). */
+  done: string[];
+  acceptedAt?: string;
+  reviewedAt?: string;
+}
+
+export async function getGoalCycle(db: SQLiteDatabase, idx: number): Promise<GoalCycleRecord | null> {
+  const r = await db.getFirstAsync<{ data: string }>('SELECT data FROM goal_cycles WHERE idx = ?', idx);
+  return r ? JSON.parse(r.data) : null;
+}
+
+export async function saveGoalCycle(db: SQLiteDatabase, c: GoalCycleRecord): Promise<void> {
+  await db.runAsync('INSERT OR REPLACE INTO goal_cycles (idx, start, data) VALUES (?, ?, ?)', c.idx, c.start, JSON.stringify(c));
+}
+
+export async function getParamsVersion(db: SQLiteDatabase, version: number): Promise<TunableParams | null> {
+  const row = await db.getFirstAsync<{ data: string }>('SELECT data FROM param_versions WHERE version = ?', version);
+  return row ? { ...DEFAULT_PARAMS, ...(JSON.parse(row.data) as TunableParams) } : null;
 }

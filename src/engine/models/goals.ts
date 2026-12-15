@@ -174,3 +174,48 @@ export function evaluateGoal(goal: Goal, input: EngineInput, cycleStart: ISODate
       return { value: manualDone ? 1 : 0, target: 1, progress: manualDone ? 1 : 0, hit: manualDone, paused: false, label: manualDone ? 'done' : 'open' };
   }
 }
+
+/** Make a goal easier (-1) or harder (+1) by one step, keeping the title in sync. */
+export function adjustGoal(goal: Goal, dir: 1 | -1): Goal {
+  const m = goal.metric;
+  switch (m.type) {
+    case 'liftLoad': {
+      const ex = EXERCISES[m.exerciseId];
+      const assisted = ex?.loadType === 'assisted';
+      const step = ex?.increment || 2.5;
+      const loadKg = Math.max(0, m.loadKg + (assisted ? -dir : dir) * step);
+      const name = ex?.name ?? m.exerciseId;
+      return { ...goal, metric: { ...m, loadKg }, title: assisted ? `${name}: ${m.reps} reps at ${loadKg} kg assist` : `${name}: ${loadKg} kg × ${m.reps}` };
+    }
+    case 'longRun': {
+      const km = Math.max(1, m.km + dir * 0.5);
+      return { ...goal, metric: { ...m, km }, title: `Long run ${km} km without stopping` };
+    }
+    case 'weighIns': {
+      const days = Math.min(14, Math.max(1, m.days + dir));
+      return { ...goal, metric: { ...m, days }, title: `Weigh in ${days} of 14 mornings` };
+    }
+    case 'proteinDays': {
+      const days = Math.min(14, Math.max(1, m.days + dir));
+      return { ...goal, metric: { ...m, days }, title: `Hit protein on ${days} of 14 days` };
+    }
+    case 'gymSessions': {
+      const sessions = Math.min(6, Math.max(1, m.sessions + dir));
+      return { ...goal, metric: { ...m, sessions }, title: `${sessions} of 6 gym sessions` };
+    }
+    case 'waistDrop': {
+      const cm = Math.max(0.5, m.cm + dir * 0.5);
+      return { ...goal, metric: { ...m, cm }, title: `Waist down ${cm} cm` };
+    }
+    case 'weightTrend': {
+      const targetKg = Math.round((m.targetKg - dir * 0.2) * 10) / 10;
+      return { ...goal, metric: { ...m, targetKg }, title: `Weight trend at or below ${targetKg} kg` };
+    }
+    case 'custom':
+      return goal;
+  }
+}
+
+export function personalGoal(title: string): Goal {
+  return { id: `personal-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30)}`, kind: 'personal', title, metric: { type: 'custom' } };
+}

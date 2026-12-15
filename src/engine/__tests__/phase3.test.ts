@@ -110,3 +110,25 @@ describe('engine integration', () => {
     expect(out.goalCycle.proposed).toHaveLength(3);
   });
 });
+
+describe('adjustGoal', () => {
+  it('moves targets one step and keeps the title in sync', async () => {
+    const { adjustGoal } = await import('../models/goals');
+    const g = adjustGoal({ id: 'h', kind: 'habit', title: '', metric: { type: 'weighIns', days: 10 } }, 1);
+    expect(g.metric).toEqual({ type: 'weighIns', days: 11 });
+    expect(g.title).toBe('Weigh in 11 of 14 mornings');
+    const w = adjustGoal({ id: 'b', kind: 'body', title: '', metric: { type: 'weightTrend', targetKg: 90 } }, 1);
+    expect((w.metric as { targetKg: number }).targetKg).toBe(89.8);
+  });
+});
+
+describe('pullupCountdown', () => {
+  it('estimates weeks to an unassisted pull-up', async () => {
+    const { pullupCountdown } = await import('../models/coaching');
+    const mk = (date: string, kg: number) => ({ id: date, date, templateId: 'B' as const, mode: 'standard' as const, loggedLive: true, sets: [{ exerciseId: 'assisted_pullup', setNo: 1, weightKg: kg, reps: 8, rir: 2 }] });
+    const r = pullupCountdown([mk('2027-01-01', 30), mk('2027-01-29', 22)], '2027-02-01');
+    expect(r?.assistKg).toBe(22);
+    expect(r?.kgPerWeek).toBe(2);
+    expect(r?.weeksLeft).toBe(11);
+  });
+});

@@ -185,7 +185,7 @@ export function planSession(input: EngineInput, req: SessionRequest, ctx = conte
     swaps: { ...standing, ...req.swaps },
   });
   for (const e of session.exercises) {
-    if (input.profile.pausedReps?.[e.exerciseId]) e.note += ' Plateau breaker: add a 1-second pause at the stretch on every rep.';
+    if ((input.profile.pausedReps?.[e.exerciseId] ?? '') >= req.date) e.note += ' Plateau breaker: add a 1-second pause at the stretch on every rep.';
     if (standing[e.slotExerciseId] === e.exerciseId) e.note += ' (Standing swap.)';
   }
   if (ctx.testWeek) {

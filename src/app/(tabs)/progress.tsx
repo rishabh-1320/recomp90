@@ -1,9 +1,11 @@
 import { useCallback } from 'react';
-import { View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
-import { VOLUME_RANGES, type Muscle } from '@/engine';
+import { Alert, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
+import { addDays, pullupCountdown, VOLUME_RANGES, type Muscle, type PlateauOffer } from '@/engine';
+import { getProfile, recordDecisions, saveProfile } from '@/data/repo';
 import { useEngine } from '@/state/engine';
-import { Card, Pill, Row, Screen, T } from '@/ui/kit';
+import { Btn, Card, Pill, Row, Screen, T } from '@/ui/kit';
 import { C } from '@/ui/theme';
 
 const STATUS_COLOR = { progressing: C.accent, steady: C.blue, stalled: C.yellow, regressing: C.red, new: C.dim } as const;
@@ -24,6 +26,7 @@ function Spark({ values, color }: { values: number[]; color: string }) {
 }
 
 export default function ProgressScreen() {
+  const db = useSQLiteContext();
   const { output, input, refresh } = useEngine();
   useFocusEffect(
     useCallback(() => {
@@ -36,6 +39,18 @@ export default function ProgressScreen() {
   const e = output.energy;
   const lifts = [...output.lifts].sort((a, b) => (b.e1rm ?? 0) - (a.e1rm ?? 0));
   const muscles = Object.entries(VOLUME_RANGES) as [Muscle, { start: number; ceiling: number }][];
+  const pullup = pullupCountdown(input.sessions, input.today);
+
+  const applyPlateau = async (offer: PlateauOffer, opt: PlateauOffer['options'][number]) => {
+    const p = await getProfile(db);
+    const until = addDays(input.today, 21);
+    if (opt.id === 'swap' && opt.swapTo) p.exerciseSwaps = { ...(p.exerciseSwaps ?? {}), [offer.exerciseId]: { exerciseId: opt.swapTo, until } };
+    if (opt.id === 'pause') p.pausedReps = { ...(p.pausedReps ?? {}), [offer.exerciseId]: until };
+    if (opt.id !== 'audit') await saveProfile(db, p);
+    await recordDecisions(db, [{ ruleId: `plateau.${opt.id}`, tier: 7, date: input.today, target: offer.exerciseId, explanation: `${offer.name} stalled: ${opt.label}.` }], input.params.version);
+    await refresh();
+    if (opt.id === 'audit') Alert.alert('Check the basics', 'Look at the last 2 weeks: sleep under 7 h or protein under target on most days? Fix that first, then retry the same weight.');
+  };
 
   return (
     <Screen>
@@ -51,6 +66,31 @@ export default function ProgressScreen() {
         <T k="muted">
           Burn estimate {e.tdee} kcal ({e.confidence} confidence, {e.phase}). Target {e.targetKcal} kcal on gym and rest days.
         </T>
+      </Card>
+
+      {output.plateaus.map((o) => (
+        <Card key={o.exerciseId} accent={C.yellow}>
+          <T k="h3">{o.name} has stalled</T>
+          <T k="muted">No progress for 3 weeks and no fatigue signs. Pick one:</T>
+          {o.options.map((opt) => (
+            <View key={opt.id} style={{ gap: 2 }}>
+              <Btn small kind={opt.id === 'swap' ? 'primary' : 'secondary'} title={opt.label} onPress={() => applyPlateau(o, opt)} />
+              <T k="muted">{opt.detail}</T>
+            </View>
+          ))}
+        </Card>
+      ))}
+
+      <Card>
+        <T k="label">Measurements, photos & benchmarks</T>
+        <T k="muted">Waist weekly. Full set and photos every 2 weeks. Benchmarks on Day 1 and in test weeks.</T>
+        <Btn small title="Open measurements" onPress={() => router.push('/measure')} />
+        {pullup ? (
+          <T k="small">
+            Pull-up: {pullup.assistKg} kg assist left
+            {pullup.weeksLeft ? `. At ${pullup.kgPerWeek} kg/week, first unassisted pull-up in ~${pullup.weeksLeft} weeks.` : '. Need 2+ weeks of data for an ETA.'}
+          </T>
+        ) : null}
       </Card>
 
       <Card>

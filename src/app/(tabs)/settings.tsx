@@ -1,20 +1,20 @@
 import { useCallback, useState } from 'react';
 import { Alert } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
-import { DIET_MODE_LABEL, type DietMode, type Profile, type TunableParams } from '@/engine';
-import { addWaterEvent, getParams, getProfile, listParamVersions, recentDecisions, saveParams, saveProfile, today } from '@/data/repo';
+import { addDays, defaultProfile, dietBreakDue, dislikedExercises, getExercise, LIGHT_LAYOUT, lowAdherence, DIET_MODE_LABEL, type DietMode, type Profile, type TunableParams } from '@/engine';
+import { addWaterEvent, getParams, getParamsVersion, getProfile, listParamVersions, recentDecisions, saveParams, saveProfile, today } from '@/data/repo';
 import { exportAll, importAll, validateBackup } from '@/data/backup';
 import { useEngine } from '@/state/engine';
-import { Btn, Card, Chip, Row, Screen, Stepper, T } from '@/ui/kit';
+import { Btn, Card, Chip, Pill, Row, Screen, Stepper, T } from '@/ui/kit';
 import { C } from '@/ui/theme';
 
 export default function SettingsScreen() {
   const db = useSQLiteContext();
-  const { refresh } = useEngine();
+  const { refresh, input } = useEngine();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [params, setParams] = useState<TunableParams | null>(null);
   const [versions, setVersions] = useState<{ version: number; created_at: string; reason: string }[]>([]);
@@ -87,9 +87,85 @@ export default function SettingsScreen() {
     }
   };
 
+  const rollback = async (version: number) => {
+    const old = await getParamsVersion(db, version);
+    if (!old) return;
+    await updateParams(old, `rollback to v${version}`);
+  };
+
+  const disliked = input ? dislikedExercises(input.sessions, input.today).filter((d) => !profile.exerciseSwaps?.[d.exerciseId]) : [];
+  const swaps = Object.entries(profile.exerciseSwaps ?? {}).filter(([, v]) => !v.until || v.until >= today());
+  const isLight = JSON.stringify(profile.weekLayout) === JSON.stringify(LIGHT_LAYOUT);
+  const suggestLight = !!input && !isLight && lowAdherence(input);
+  const onBreak = !!profile.maintenanceUntil && profile.maintenanceUntil >= today();
+  const breakDue = !!input && dietBreakDue(input);
+
   return (
     <Screen>
       <T k="h1">Coach & settings</T>
+
+      <Row style={{ flexWrap: 'wrap' }}>
+        <Btn small kind="secondary" title="Reminders, backup & Health" onPress={() => router.push('/connections')} />
+        <Btn small kind="secondary" title="Goals" onPress={() => router.push('/goals')} />
+        <Btn small kind="secondary" title="Measurements" onPress={() => router.push('/measure')} />
+      </Row>
+
+      {disliked.map((d) => (
+        <Card key={d.exerciseId} accent={C.yellow}>
+          <T k="h3">You keep swapping {getExercise(d.exerciseId).name}</T>
+          <T k="muted">
+            Swapped {d.count} times in 8 weeks, usually to {getExercise(d.mostUsedSwap).name}.
+          </T>
+          <Btn small title={`Always use ${getExercise(d.mostUsedSwap).name}`} onPress={() => updateProfile({ exerciseSwaps: { ...(profile.exerciseSwaps ?? {}), [d.exerciseId]: { exerciseId: d.mostUsedSwap } } })} />
+        </Card>
+      ))}
+
+      {swaps.length ? (
+        <Card>
+          <T k="label">Exercise swaps in effect</T>
+          {swaps.map(([from, v]) => (
+            <Row key={from} style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+              <T k="small" style={{ flex: 1 }}>
+                {getExercise(from).name} → {getExercise(v.exerciseId).name}
+                {v.until ? ` (until ${v.until})` : ' (permanent)'}
+              </T>
+              <Btn small kind="ghost" title="Undo" onPress={() => {
+                const next = { ...(profile.exerciseSwaps ?? {}) };
+                delete next[from];
+                updateProfile({ exerciseSwaps: next });
+              }} />
+            </Row>
+          ))}
+        </Card>
+      ) : null}
+
+      <Card accent={suggestLight ? C.yellow : undefined}>
+        <T k="label">Week shape</T>
+        {suggestLight ? <T>{"You've done under two-thirds of gym sessions for 3 weeks. A lighter shape you can keep beats a full plan you miss."}</T> : null}
+        <T k="muted">{isLight ? 'Lighter: 2 gym days + 2 runs.' : 'Standard: the full PRD week.'}</T>
+        <Btn
+          small
+          kind={suggestLight ? 'primary' : 'secondary'}
+          title={isLight ? 'Back to the full week' : 'Switch to lighter week'}
+          onPress={() => updateProfile({ weekLayout: isLight ? defaultProfile(profile.programStart).weekLayout : LIGHT_LAYOUT })}
+        />
+      </Card>
+
+      <Card accent={breakDue ? C.yellow : undefined}>
+        <T k="label">Diet break</T>
+        <T k="muted">
+          {onBreak
+            ? `Eating at maintenance until ${profile.maintenanceUntil}. Training stays the same.`
+            : breakDue
+              ? '12+ weeks in a deficit. Two weeks at maintenance restores energy and training quality.'
+              : 'Two weeks at maintenance after long dieting stretches. Optional any time.'}
+        </T>
+        {onBreak ? (
+          <Btn small kind="ghost" title="End diet break now" onPress={() => updateProfile({ maintenanceUntil: addDays(today(), -1) })} />
+        ) : (
+          <Btn small kind={breakDue ? 'primary' : 'secondary'} title="Start 2-week diet break" onPress={() => updateProfile({ maintenanceUntil: addDays(today(), 13) })} />
+        )}
+      </Card>
 
       <Card>
         <T k="label">Profile</T>
@@ -145,9 +221,15 @@ export default function SettingsScreen() {
         <Stepper value={params.sessionBudgetMin} step={1} min={20} onChange={(v) => updateParams({ sessionBudgetMin: v }, 'user: session budget')} unit="min" />
         <T k="small">Accumulation weeks before a deload</T>
         <Stepper value={params.blockAccumulationWeeks} step={1} min={3} onChange={(v) => updateParams({ blockAccumulationWeeks: Math.min(6, Math.round(v)) }, 'user: block length')} unit="weeks" />
-        <T k="muted">
-          Version {params.version}. History: {versions.slice(0, 5).map((v) => `v${v.version} ${v.reason}`).join(' · ')}
-        </T>
+        <T k="muted">Version {params.version}. The coach tunes minutes-per-set and RIR correction weekly, slowly. Roll back any time:</T>
+        {versions.slice(0, 6).map((v) => (
+          <Row key={v.version} style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+            <T k="muted" style={{ flex: 1 }} numberOfLines={2}>
+              v{v.version} · {v.created_at.slice(0, 10)} · {v.reason}
+            </T>
+            {v.version !== params.version ? <Btn small kind="ghost" title="Restore" onPress={() => rollback(v.version)} /> : <Pill text="current" color={C.accent} />}
+          </Row>
+        ))}
       </Card>
 
       <Card>
@@ -161,7 +243,7 @@ export default function SettingsScreen() {
 
       <Card>
         <T k="label">Backup</T>
-        <T k="muted">Everything lives on this phone. Export weekly to Drive or Downloads.</T>
+        <T k="muted">Everything lives on this phone. Set a weekly auto-backup folder under Reminders, backup & Health, or export by hand.</T>
         <Row>
           <Btn style={{ flex: 1 }} title="Export data (JSON)" onPress={doExport} />
           <Btn style={{ flex: 1 }} kind="secondary" title="Import backup" onPress={doImport} />

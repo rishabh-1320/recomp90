@@ -21,6 +21,9 @@ export default function RootLayout() {
           <Stack.Screen name="check-in" options={{ title: 'Daily check-in', presentation: 'modal' }} />
           <Stack.Screen name="run-log" options={{ title: 'Log run', presentation: 'modal' }} />
           <Stack.Screen name="reschedule" options={{ title: 'Missed a session?', presentation: 'modal' }} />
+          <Stack.Screen name="goals" options={{ title: 'Bi-weekly goals' }} />
+          <Stack.Screen name="measure" options={{ title: 'Measurements & benchmarks' }} />
+          <Stack.Screen name="connections" options={{ title: 'Reminders, backup & Health' }} />
         </Stack>
       </EngineProvider>
     </SQLiteProvider>

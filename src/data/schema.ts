@@ -98,6 +98,16 @@ const MIGRATIONS: string[] = [
     data TEXT NOT NULL                 -- mode, dinnerOut, choices, creatine, waterL, fibreOk, answer
   );
   `,
+  // 3: Phase 3 - failure-test calibration sets, bi-weekly goal cycles.
+  `
+  ALTER TABLE set_logs ADD COLUMN failure_test INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE set_logs ADD COLUMN predicted_reps INTEGER;
+  CREATE TABLE IF NOT EXISTS goal_cycles (
+    idx INTEGER PRIMARY KEY NOT NULL,
+    start TEXT NOT NULL,
+    data TEXT NOT NULL                 -- goals[], personal, done{}, reviewedAt
+  );
+  `,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<void> {

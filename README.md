@@ -28,9 +28,18 @@ Double progression (+2.5 kg upper / +5 kg lower), micro-progression when a jump 
 - 4-week body composition review (weight, waist, strength) adjusts calories ±150 kcal.
 - Run log warns when weekly distance jumps more than 10%.
 
-## Not built yet
+## Phase 3 (goals, coaching, integrations)
 
-Phase 3: bi-weekly goals, plateau breaker prompts, Health Connect, weekly auto-backup to a folder, notifications.
+- Bi-weekly goals: 3 proposed (performance, habit, body) sized ~70% likely, easier/harder/drop, one personal goal, progress bars on Today, review card for the last cycle.
+- Plateau breaker on Progress: 3-week swap, paused reps, or sleep/protein audit.
+- Disliked exercises: "always use" swap; swaps list with undo.
+- Weekly self-tuning of minutes-per-set and RIR correction (shrunk, capped, versioned, rollback in Coach). To-failure calibration sets in the live logger.
+- Lighter week shape (low adherence), 2-week diet break (offered after 12 weeks in deficit).
+- Measurements (waist, chest, arm, thigh, hips, scale metrics), benchmarks (push-ups, pull-ups, assist, 5 km, dead hang), local progress photos, Day 1 vs now, pull-up assist countdown.
+- Reminders (PRD schedule, editable times), weekly auto-backup to a picked folder (keeps 8), stale-backup banner, restore offer on a fresh install.
+- Health Connect (Android): steps, sleep, resting HR, scale weight, runs. Manual entries always win.
+
+Out of scope for now: voice/AI assistant.
 
 ## Develop
 
