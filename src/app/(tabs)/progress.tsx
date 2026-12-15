@@ -7,7 +7,7 @@ import { getProfile, recordDecisions, saveProfile } from '@/data/repo';
 import { useEngine } from '@/state/engine';
 import { Btn, Card, Loading, Pill, Row, Screen, T } from '@/ui/kit';
 import { WeightChart } from '@/ui/WeightChart';
-import { C } from '@/ui/theme';
+import { C, F } from '@/ui/theme';
 
 const MUSCLE_NAME: Record<Muscle, string> = {
   lats: 'Lats', upperBack: 'Upper back', sideDelts: 'Side delts', frontDelts: 'Front delts', rearDelts: 'Rear delts',
@@ -112,7 +112,7 @@ export default function ProgressScreen() {
         {lifts.map((l) => (
           <View key={l.exerciseId} style={{ gap: 4, paddingVertical: 4 }}>
             <Row style={{ justifyContent: 'space-between' }}>
-              <T k="small" style={{ fontWeight: '700', flex: 1 }}>{l.name}</T>
+              <T k="small" style={{ fontFamily: F.semi, flex: 1 }}>{l.name}</T>
               <T k="small">{l.e1rm ? `${l.e1rm.toFixed(1)} kg` : '–'}</T>
               <Pill text={STATUS_LABEL[l.status]} color={STATUS_COLOR[l.status]} />
             </Row>

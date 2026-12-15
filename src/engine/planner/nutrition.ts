@@ -116,6 +116,8 @@ export interface MealLog {
   /** For extras or custom entries. */
   kcal?: number;
   protein?: number;
+  /** kcal/protein are the exact totals of logged items (no status factor). */
+  exact?: boolean;
 }
 
 const FACTOR: Record<MealStatus, number> = { planned: 1, partial: 0.5, skipped: 0 };
@@ -139,7 +141,7 @@ export function estimateIntake(logs: MealLog[], plan?: DayMealPlan): IntakeEstim
     const item = l.itemId ? FOODS[l.itemId] : null;
     const baseK = l.kcal ?? (l.slot !== 'extra' && plan ? plan.meals.find((m) => m.slot === l.slot && m.item.id === l.itemId)?.kcal : undefined) ?? item?.kcal ?? 0;
     const baseP = l.protein ?? item?.protein ?? 0;
-    const f = FACTOR[l.status];
+    const f = l.exact && l.status !== 'skipped' ? 1 : FACTOR[l.status];
     kcal += baseK * f;
     protein += baseP * f;
     if (l.slot !== 'extra' && l.slot !== 'addon') {

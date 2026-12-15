@@ -2,7 +2,7 @@ import { useRef, type ReactNode } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import { C, S } from './theme';
+import { C, F, S } from './theme';
 
 export function Screen({ children, scroll = true, edges, footer }: { children: ReactNode; scroll?: boolean; edges?: ('top' | 'bottom')[]; footer?: ReactNode }) {
   return (
@@ -14,7 +14,7 @@ export function Screen({ children, scroll = true, edges, footer }: { children: R
       ) : (
         <View style={{ flex: 1, padding: S.lg, gap: S.md }}>{children}</View>
       )}
-      {footer ? <View style={{ padding: S.md, gap: S.sm, borderTopWidth: 1, borderTopColor: C.border, backgroundColor: C.card }}>{footer}</View> : null}
+      {footer ? <View style={{ padding: S.md, gap: S.sm, borderTopWidth: 1, borderTopColor: C.border, backgroundColor: C.bg }}>{footer}</View> : null}
     </SafeAreaView>
   );
 }
@@ -51,8 +51,8 @@ export function Btn({
   style?: StyleProp<ViewStyle>;
   small?: boolean;
 }) {
-  const bg = kind === 'primary' ? C.accent : kind === 'danger' ? C.red : kind === 'secondary' ? C.cardAlt : 'transparent';
-  const fg = kind === 'primary' || kind === 'danger' ? C.accentText : C.text;
+  const bg = kind === 'primary' ? C.primary : kind === 'danger' ? C.red : kind === 'secondary' ? C.cardAlt : 'transparent';
+  const fg = kind === 'primary' ? C.primaryText : kind === 'danger' ? C.accentText : C.text;
   return (
     <Pressable
       accessibilityRole="button"
@@ -145,29 +145,29 @@ export function Divider() {
 export function Pill({ text, color = C.muted }: { text: string; color?: string }) {
   return (
     <View style={[styles.pill, { borderColor: color }]}>
-      <Text style={{ color, fontSize: 12, fontWeight: '700' }}>{text}</Text>
+      <Text style={{ color, fontSize: 12, fontFamily: F.semi }}>{text}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: C.card, borderRadius: 14, padding: S.lg, gap: S.sm, borderWidth: 1, borderColor: C.border },
-  display: { color: C.text, fontSize: 56, fontWeight: '800', fontVariant: ['tabular-nums'], lineHeight: 62 },
-  h1: { color: C.text, fontSize: 28, fontWeight: '800' },
-  h2: { color: C.text, fontSize: 21, fontWeight: '700' },
-  h3: { color: C.text, fontSize: 17, fontWeight: '700' },
-  body: { color: C.text, fontSize: 16, lineHeight: 22 },
-  small: { color: C.text, fontSize: 14, lineHeight: 19 },
-  muted: { color: C.muted, fontSize: 14, lineHeight: 19 },
-  label: { color: C.dim, fontSize: 13, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6 },
-  btn: { borderRadius: 12, paddingVertical: 14, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center', minHeight: 50 },
-  btnText: { fontSize: 16, fontWeight: '700' },
+  card: { backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: 18, padding: S.lg, gap: S.sm, borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)' },
+  display: { color: C.text, fontSize: 56, fontFamily: F.head, fontVariant: ['tabular-nums'], lineHeight: 62 },
+  h1: { color: C.text, fontSize: 28, fontFamily: F.head, letterSpacing: -0.3 },
+  h2: { color: C.text, fontSize: 21, fontFamily: F.head },
+  h3: { color: C.text, fontSize: 17, fontFamily: F.head },
+  body: { color: C.text, fontSize: 16, lineHeight: 22, fontFamily: F.body },
+  small: { color: C.text, fontSize: 14, lineHeight: 19, fontFamily: F.body },
+  muted: { color: C.muted, fontSize: 14, lineHeight: 19, fontFamily: F.body },
+  label: { color: C.muted, fontSize: 13, fontFamily: F.semi, letterSpacing: 0.2 },
+  btn: { borderRadius: 999, paddingVertical: 14, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center', minHeight: 50 },
+  btnText: { fontSize: 16, fontFamily: F.semi },
   chip: { borderRadius: 20, borderWidth: 1, borderColor: C.controlBorder, paddingVertical: 8, paddingHorizontal: 14, minHeight: 40, justifyContent: 'center' },
-  chipText: { color: C.text, fontSize: 15, fontWeight: '600' },
-  stepBtn: { width: 52, height: 52, borderRadius: 10, backgroundColor: C.control, borderWidth: 1, borderColor: C.controlBorder, alignItems: 'center', justifyContent: 'center' },
-  stepTxt: { color: C.text, fontSize: 24, fontWeight: '700' },
-  input: { color: C.text, fontSize: 20, fontWeight: '700', textAlign: 'center', backgroundColor: C.bg, borderRadius: 8, borderWidth: 1, borderColor: C.controlBorder, paddingVertical: 8 },
-  unit: { color: C.muted, fontSize: 13 },
+  chipText: { color: C.text, fontSize: 15, fontFamily: F.medium },
+  stepBtn: { width: 52, height: 52, borderRadius: 26, backgroundColor: C.control, borderWidth: 1, borderColor: C.controlBorder, alignItems: 'center', justifyContent: 'center' },
+  stepTxt: { color: C.text, fontSize: 24, fontFamily: F.head },
+  input: { color: C.text, fontSize: 20, fontFamily: F.head, fontVariant: ['tabular-nums'], textAlign: 'center', backgroundColor: C.bg, borderRadius: 8, borderWidth: 1, borderColor: C.controlBorder, paddingVertical: 8 },
+  unit: { color: C.muted, fontSize: 13, fontFamily: F.body },
   pill: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 },
 });
 

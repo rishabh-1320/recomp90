@@ -9,9 +9,9 @@ import type { DailyCheckIn, Measurement } from '../types';
 const base = { date: '2027-02-10', targetKcal: 2200, proteinTarget: 155, runDay: false, dinnerOut: false, week1Ramp: false, programWeek: 5 };
 
 describe('meal knowledge', () => {
-  it('eggetarian default day matches the PRD (~2,200 kcal, ~125 g from meals before swaps)', () => {
+  it('eggetarian default day lands near the PRD 2,200 kcal using food-database values', () => {
     const total = SLOT_ORDER.reduce((a, s) => a + FOODS[MODE_MEALS.eggetarian[s]].kcal, 0) + OIL_BUFFER_KCAL;
-    expect(total).toBe(2200);
+    expect(Math.abs(total - 2200)).toBeLessThan(90);
   });
   it('veg mode never contains eggs; whole-food mode never contains whey', () => {
     for (const s of SLOT_ORDER) {
@@ -24,17 +24,17 @@ describe('meal knowledge', () => {
 describe('daily meal plan', () => {
   it('hits target with no adjustment on a normal eggetarian day', () => {
     const p = buildDayMeals({ ...base, mode: 'eggetarian' });
-    expect(p.plannedKcal).toBe(2200);
+    expect(Math.abs(p.plannedKcal - 2200)).toBeLessThan(90);
     expect(p.adjustment).toBeNull();
     expect(p.meals).toHaveLength(6);
   });
   it('run day adds the +250 kcal carb add-on', () => {
     const p = buildDayMeals({ ...base, mode: 'eggetarian', runDay: true, targetKcal: 2450 });
-    expect(p.addon?.kcal).toBe(250);
-    expect(p.plannedKcal).toBe(2450);
+    expect(p.addon?.kcal).toBeGreaterThan(200);
+    expect(p.plannedKcal).toBe(buildDayMeals({ ...base, mode: 'eggetarian' }).plannedKcal + p.addon!.kcal);
   });
   it('suggests roti adjustments when the engine target differs', () => {
-    const p = buildDayMeals({ ...base, mode: 'eggetarian', targetKcal: 1960 });
+    const p = buildDayMeals({ ...base, mode: 'eggetarian', targetKcal: buildDayMeals({ ...base, mode: 'eggetarian' }).plannedKcal - 240 });
     expect(p.adjustment?.kcal).toBe(-240);
     expect(p.adjustment?.text).toMatch(/2 fewer roti/);
   });
@@ -61,7 +61,7 @@ describe('intake estimate', () => {
   const all = (status: MealLog['status']): MealLog[] => plan.meals.map((m) => ({ date: base.date, slot: m.slot, itemId: m.item.id, status }));
   it('all as planned = planned kcal', () => {
     const e = estimateIntake(all('planned'), plan);
-    expect(e.kcal).toBe(2200);
+    expect(e.kcal).toBe(plan.plannedKcal);
     expect(e.complete).toBe(true);
     expect(e.adherence).toBe(1);
   });
@@ -71,16 +71,16 @@ describe('intake estimate', () => {
     logs[5] = { ...logs[5], status: 'skipped' };
     logs.push({ date: base.date, slot: 'extra', itemId: 'x_samosa', status: 'planned' });
     const e = estimateIntake(logs, plan);
-    expect(e.kcal).toBe(Math.round(2200 - 635 / 2 - 565 + 260));
+    expect(e.kcal).toBe(Math.round(plan.plannedKcal - plan.meals[3].kcal / 2 - plan.meals[5].kcal + FOODS.x_samosa.kcal));
     expect(e.adherence).toBeCloseTo(4 / 6);
   });
   it('swapped meal uses the swap item values', () => {
     const logs = all('planned');
     logs[2] = { ...logs[2], itemId: 'paneer_bhurji_roti' };
-    expect(estimateIntake(logs, plan).kcal).toBe(2200 - 465 + 510);
+    expect(estimateIntake(logs, plan).kcal).toBe(plan.plannedKcal - plan.meals[2].kcal + FOODS.paneer_bhurji_roti.kcal);
   });
   it('minimum mode daily answer', () => {
-    expect(intakeFromDailyAnswer('yes', plan)?.kcal).toBe(2200);
+    expect(intakeFromDailyAnswer('yes', plan)?.kcal).toBe(plan.plannedKcal);
     expect(intakeFromDailyAnswer('no', plan)).toBeNull();
   });
 });

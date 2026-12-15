@@ -5,7 +5,7 @@ import { activeSession, getFlag, loadEngineInput, recordDecisions, saveParams, s
 import { maybeAutoBackup } from '@/integrations/autobackup';
 import { syncHealth } from '@/integrations/health';
 
-interface EngineState {
+export interface EngineState {
   input: EngineInput | null;
   output: EngineOutput | null;
   active: SessionRow | null;

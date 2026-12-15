@@ -108,6 +108,39 @@ const MIGRATIONS: string[] = [
     data TEXT NOT NULL                 -- goals[], personal, done{}, reviewedAt
   );
   `,
+  // 4: App v2 - item-level food logging, recipes, backup log.
+  `
+  CREATE TABLE IF NOT EXISTS food_entries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    date TEXT NOT NULL,
+    slot TEXT NOT NULL,                -- meal slot or 'extra'
+    food_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    amount REAL NOT NULL,
+    unit TEXT NOT NULL,
+    grams REAL NOT NULL,
+    kcal REAL NOT NULL,
+    protein REAL NOT NULL,
+    carbs REAL NOT NULL DEFAULT 0,
+    fat REAL NOT NULL DEFAULT 0,
+    fibre REAL NOT NULL DEFAULT 0,
+    kind TEXT NOT NULL DEFAULT 'add',  -- plan | add | estimate
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_food_entries_date ON food_entries(date);
+  ALTER TABLE meal_logs ADD COLUMN exact INTEGER NOT NULL DEFAULT 0;
+  CREATE TABLE IF NOT EXISTS recipes (id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, data TEXT NOT NULL, created_at TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS backup_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at TEXT NOT NULL,
+    kind TEXT NOT NULL,                -- auto | manual | export | restore
+    ok INTEGER NOT NULL,
+    bytes INTEGER,
+    rows INTEGER,
+    target TEXT,
+    error TEXT
+  );
+  `,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<void> {

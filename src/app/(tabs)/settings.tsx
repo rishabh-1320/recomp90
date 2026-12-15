@@ -2,12 +2,8 @@ import { useCallback, useState } from 'react';
 import { Alert } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { File, Paths } from 'expo-file-system';
-import * as Sharing from 'expo-sharing';
-import * as DocumentPicker from 'expo-document-picker';
 import { addDays, defaultProfile, dietBreakDue, dislikedExercises, getExercise, LIGHT_LAYOUT, lowAdherence, DIET_MODE_LABEL, type DietMode, type Profile, type TunableParams } from '@/engine';
 import { addWaterEvent, getParams, getParamsVersion, getProfile, listParamVersions, recentDecisions, saveParams, saveProfile, today } from '@/data/repo';
-import { exportAll, importAll, validateBackup } from '@/data/backup';
 import { useEngine } from '@/state/engine';
 import { Btn, Card, Chip, Loading, Pill, Row, Screen, Stepper, T } from '@/ui/kit';
 import { dayMonth } from '@/ui/format';
@@ -50,44 +46,6 @@ export default function SettingsScreen() {
     await refresh();
   };
 
-  const doExport = async () => {
-    try {
-      const data = await exportAll(db);
-      const file = new File(Paths.cache, `recomp90-backup-${today()}.json`);
-      if (file.exists) file.delete();
-      file.create();
-      file.write(JSON.stringify(data));
-      if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: 'Save Recomp90 backup' });
-      else Alert.alert('Backup written', file.uri);
-    } catch (e) {
-      Alert.alert('Export failed', e instanceof Error ? e.message : String(e));
-    }
-  };
-
-  const doImport = async () => {
-    const res = await DocumentPicker.getDocumentAsync({ type: 'application/json', copyToCacheDirectory: true });
-    if (res.canceled || !res.assets?.[0]) return;
-    try {
-      const parsed = JSON.parse(await new File(res.assets[0].uri).text());
-      if (!validateBackup(parsed)) throw new Error('Not a Recomp90 backup file.');
-      Alert.alert('Replace all data?', `This replaces everything on this phone with the backup from ${dayMonth(parsed.exportedAt.slice(0, 10))}.`, [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Replace',
-          style: 'destructive',
-          onPress: async () => {
-            await importAll(db, parsed);
-            await load();
-            await refresh();
-            Alert.alert('Restored', 'Backup imported.');
-          },
-        },
-      ]);
-    } catch (e) {
-      Alert.alert('Import failed', e instanceof Error ? e.message : String(e));
-    }
-  };
-
   const rollback = async (version: number) => {
     const old = await getParamsVersion(db, version);
     if (!old) return;
@@ -106,7 +64,7 @@ export default function SettingsScreen() {
       <T k="h1">Coach & settings</T>
 
       <Row style={{ flexWrap: 'wrap' }}>
-        <Btn small kind="secondary" title="Reminders, backup & Health" onPress={() => router.push('/connections')} />
+        <Btn small kind="secondary" title="Reminders & Health" onPress={() => router.push('/connections')} />
         <Btn small kind="secondary" title="Goals" onPress={() => router.push('/goals')} />
         <Btn small kind="secondary" title="Measurements" onPress={() => router.push('/measure')} />
       </Row>
@@ -244,11 +202,8 @@ export default function SettingsScreen() {
 
       <Card>
         <T k="label">Backup</T>
-        <T k="muted">Everything lives on this phone. Set a weekly auto-backup folder under Reminders, backup & Health, or export by hand.</T>
-        <Row>
-          <Btn style={{ flex: 1 }} kind="secondary" title="Export data (JSON)" onPress={doExport} />
-          <Btn style={{ flex: 1 }} kind="secondary" title="Import backup" onPress={doImport} />
-        </Row>
+        <T k="muted">Nightly backup file, restore, and the backup log.</T>
+        <Btn kind="secondary" title="Backup & restore" onPress={() => router.push('/backup')} />
       </Card>
 
       <Card>

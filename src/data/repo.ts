@@ -370,6 +370,10 @@ export interface DayNutrition {
   fibreOk?: boolean;
   /** Minimum logging mode: one answer for the day. */
   answer?: 'yes' | 'mostly' | 'no';
+  /** Filled in afterwards (story F13): a guess, counted at lower weight. */
+  guess?: 'plan' | 'more' | 'less';
+  /** Supplement ids ticked today. */
+  supps?: string[];
 }
 
 export async function getDayNutrition(db: SQLiteDatabase, date: ISODate): Promise<DayNutrition> {
@@ -391,6 +395,7 @@ interface MealRow {
   status: MealStatus;
   kcal: number | null;
   protein: number | null;
+  exact?: number;
 }
 
 const toLog = (r: MealRow): MealLog & { id: number } => ({
@@ -401,6 +406,7 @@ const toLog = (r: MealRow): MealLog & { id: number } => ({
   status: r.status,
   kcal: r.kcal ?? undefined,
   protein: r.protein ?? undefined,
+  exact: !!r.exact,
 });
 
 export async function getMealLogs(db: SQLiteDatabase, date: ISODate): Promise<(MealLog & { id: number })[]> {
@@ -429,14 +435,20 @@ async function mergeIntake(db: SQLiteDatabase, checkIns: DailyCheckIn[], profile
   for (const r of rows) byDate.set(r.date, [...(byDate.get(r.date) ?? []), toLog(r)]);
   const answers = new Map(days.map((d) => [d.date, JSON.parse(d.data) as DayNutrition]));
   const out = new Map(checkIns.map((c) => [c.date, { ...c }]));
-  const dates = new Set([...byDate.keys(), ...[...answers.entries()].filter(([, v]) => v.answer).map(([k]) => k)]);
+  const dates = new Set([...byDate.keys(), ...[...answers.entries()].filter(([, v]) => v.answer || v.guess).map(([k]) => k)]);
   for (const date of dates) {
     const logs = byDate.get(date) ?? [];
     let est = logs.length ? estimateIntake(logs) : null;
     const dn = answers.get(date);
-    if ((!est || !est.complete) && dn?.answer) {
+    if ((!est || !est.complete) && (dn?.answer || dn?.guess)) {
       const plan = buildDayMeals({ date, mode: dn.mode ?? profile.dietMode ?? 'eggetarian', targetKcal: 0, proteinTarget: profile.proteinTargetG, runDay: false, dinnerOut: !!dn.dinnerOut, week1Ramp: false, programWeek: 99, choices: dn.choices });
-      est = intakeFromDailyAnswer(dn.answer, plan) ?? est;
+      if (dn.guess) {
+        const delta = dn.guess === 'more' ? 400 : dn.guess === 'less' ? -400 : 0;
+        // A guess counts at lower weight: adherence pulled toward 0.5.
+        est = { kcal: plan.plannedKcal + delta, protein: Math.round(plan.plannedProtein * (dn.guess === 'less' ? 0.85 : 1)), loggedSlots: 6, complete: true, adherence: dn.guess === 'plan' ? 0.75 : 0.5 };
+      } else if (dn.answer) {
+        est = intakeFromDailyAnswer(dn.answer, plan) ?? est;
+      }
     }
     if (!est) continue;
     const c = out.get(date) ?? { date };

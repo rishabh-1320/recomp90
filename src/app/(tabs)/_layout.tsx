@@ -3,13 +3,13 @@ import { C } from '@/ui/theme';
 
 export default function TabsLayout() {
   return (
-    <NativeTabs backgroundColor={C.card} indicatorColor={C.cardAlt} labelStyle={{ selected: { color: C.text } }}>
+    <NativeTabs backgroundColor={C.bg} indicatorColor={C.cardAlt} labelStyle={{ selected: { color: C.text } }}>
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Label>Today</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon md="today" />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="week">
-        <NativeTabs.Trigger.Label>Plan</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>Train</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon md="calendar_month" />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="food">

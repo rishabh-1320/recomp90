@@ -1,10 +1,9 @@
 import { useCallback, useState } from 'react';
-import { Alert, Platform } from 'react-native';
+import { Alert } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { getFlag, setFlag, setKv } from '@/data/repo';
 import { applyReminders, DEFAULT_REMINDERS, loadReminders, type Reminder } from '@/integrations/reminders';
-import { backupAgeDays, backupNow, chooseBackupFolder } from '@/integrations/autobackup';
 import { connectHealth, healthStatus, openHealthSettings, syncHealth, type HcStatus } from '@/integrations/health';
 import { useEngine } from '@/state/engine';
 import { toLocalISO } from '@/engine';
@@ -24,8 +23,6 @@ export default function ConnectionsScreen() {
   const { refresh } = useEngine();
   const [reminders, setReminders] = useState<Reminder[]>(DEFAULT_REMINDERS);
   const [editing, setEditing] = useState<string | null>(null);
-  const [backupDir, setBackupDir] = useState<string | null>(null);
-  const [age, setAge] = useState<number | null>(null);
   const [hc, setHc] = useState<HcStatus>('unsupported');
   const [hcOn, setHcOn] = useState(false);
   const [lastSync, setLastSync] = useState<string | null>(null);
@@ -35,8 +32,6 @@ export default function ConnectionsScreen() {
   const load = useCallback(async () => {
     setReminders(await loadReminders(db));
     setRemOn(!!(await getFlag(db, 'remindersOn')));
-    setBackupDir(await getFlag(db, 'backupDir'));
-    setAge(await backupAgeDays(db));
     setHc(await healthStatus());
     setHcOn(!!(await getFlag(db, 'healthConnect')));
     setLastSync(await getFlag(db, 'healthLastSync'));
@@ -118,21 +113,6 @@ export default function ConnectionsScreen() {
           })()
         ) : null}
         <Btn small kind="ghost" title="Reset to plan times" onPress={() => saveReminders(DEFAULT_REMINDERS)} />
-      </Card>
-
-      <Card>
-        <T k="label">Weekly auto-backup</T>
-        <T k="muted">
-          {Platform.OS === 'web'
-            ? 'Auto-backup works on the phone only.'
-            : backupDir
-              ? `Backs up every 7 days when you open the app. Keeps the last 8. ${age == null ? 'No backup yet.' : `Last backup ${age} day(s) ago.`}`
-              : 'Pick a folder (Downloads, or a Google Drive synced folder). A backup is written there every week.'}
-        </T>
-        <Row>
-          <Btn small disabled={busy} kind={backupDir ? 'ghost' : 'secondary'} title={backupDir ? 'Change folder' : 'Pick backup folder'} onPress={() => run(async () => void (await chooseBackupFolder(db)))} />
-          {backupDir ? <Btn small disabled={busy} kind="secondary" title="Back up now" onPress={() => run(async () => Alert.alert('Backed up', await backupNow(db)))} /> : null}
-        </Row>
       </Card>
 
       <Card>

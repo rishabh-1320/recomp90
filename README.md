@@ -14,7 +14,7 @@ Personal Android training coach. On-device only: no login, no server, no backend
   - **After workout**: every set prefilled as planned and marked done; edit only what differed.
   - Both auto-save every change (crash / lock resume), 1-tap busy-gym swaps (Tier 1 / Tier 2), pain triage that flags the joint and auto-swaps for 2 weeks, plate calculator, barbell ramp-up sets.
 - Express 35-min mode, Week 1 assessment prescriptions, missed-session rescheduler (skip or move, no back-to-back gym days), evening fallback check.
-- Plan tab (this week), Progress tab (e1RM trends, weight trend, weekly hard sets vs targets, load), Coach tab (profile, logging mode, versioned engine settings, water-weight events, JSON backup/restore, decision log).
+- Train tab (this week), Progress tab (e1RM trends, weight trend, weekly hard sets vs targets, load), Coach tab (profile, logging mode, versioned engine settings, water-weight events, link to Backup & restore, decision log).
 - Daily check-in (weight, sleep, readiness, energy, soreness, tags, medical red-flag pause) and run log (distance, time, effort, legs, pain).
 
 ## Engine rules implemented
@@ -23,7 +23,7 @@ Double progression (+2.5 kg upper / +5 kg lower), micro-progression when a jump 
 
 ## Phase 2 (nutrition)
 
-- Food tab: 4 diet modes (Eggetarian, Strictly veg, Whole foods, Eating out), 6 meals on the 8 AM gym clock, 1-tap protein swaps filtered by mode, Ate / Half / Skipped logging, extras quick-add, dinner-out lunch trim and restaurant picks, run-day +250 kcal carbs, roti adjustment to the engine's target, Week 1 protein ramp, creatine / water / fibre habits, minimum-mode daily answer.
+- Food tab (design v4): labelled Protein / Calories / Fibre meters, meal rows with their items and Logged / Changed / Skipped, 1-tap "+ Log" as planned. Meal screen: per-item ± portions, Swap for similar (same calories, Only today / Always), add an item, Ate less, Skipped. Add food: ~140 Indian foods in household units (katori, roti, piece, scoop, plate) with gram equivalents, search incl. Hindi names, Home / Restaurant / Packaged / My meals tabs, recent foods, live macros, several foods per save. Recipes (My meals) with per-serving macros. Eating out by cuisine with best picks and Light / Normal / Heavy estimates. Water in 250 ml glasses, supplement ticks, evening protein-gap suggestion, food history (14 days), fill a missed day with a guess (counts half), "Why these?" targets, diet mode for Today / This week / Always.
 - Plan-relative intake feeds the adaptive TDEE model; meal adherence gates calorie cuts.
 - 4-week body composition review (weight, waist, strength) adjusts calories ±150 kcal.
 - Run log warns when weekly distance jumps more than 10%.
@@ -36,7 +36,7 @@ Double progression (+2.5 kg upper / +5 kg lower), micro-progression when a jump 
 - Weekly self-tuning of minutes-per-set and RIR correction (shrunk, capped, versioned, rollback in Coach). To-failure calibration sets in the live logger.
 - Lighter week shape (low adherence), 2-week diet break (offered after 12 weeks in deficit).
 - Measurements (waist, chest, arm, thigh, hips, scale metrics), benchmarks (push-ups, pull-ups, assist, 5 km, dead hang), local progress photos, Day 1 vs now, pull-up assist countdown.
-- Reminders (PRD schedule, editable times), weekly auto-backup to a picked folder (keeps 8), stale-backup banner, restore offer on a fresh install.
+- Reminders (PRD schedule, editable times). Backup: nightly or weekly JSON file to a picked folder (background task + catch-up on app open), keeps 8 plus 8 weekly copies, every attempt in a backup log with plain-words failure reasons, Back up now, share a file, Android Auto Backup to the Google account. Restore: welcome screen on fresh install (Get started / I have a backup), pick from the backup folder or any file, preview counts, restore in 4 parts, safety copy before restore (undo), done screen with what to reconnect.
 - Health Connect (Android): steps, sleep, resting HR, scale weight, runs. Manual entries always win.
 
 Out of scope for now: voice/AI assistant.

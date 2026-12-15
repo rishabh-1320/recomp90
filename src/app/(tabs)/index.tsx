@@ -5,9 +5,9 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { RUN_WARMUP, evaluateGoal, getExercise, planSession, type PlannedDay, type Readiness } from '@/engine';
 import { useEngine } from '@/state/engine';
 import { getCheckIn, getFlag, getGoalCycle, saveCheckIn, setFlag, startSession, today, type GoalCycleRecord, type Variant } from '@/data/repo';
-import { backupAgeDays } from '@/integrations/autobackup';
+import { backupStatus, type BackupStatus } from '@/integrations/autobackup';
 import { Btn, Card, Chip, Divider, ErrorState, Loading, Pill, ProgressBar, Row, Screen, T } from '@/ui/kit';
-import { C, readinessColor } from '@/ui/theme';
+import { C, F, readinessColor } from '@/ui/theme';
 import { dayLabel, dayMonth, prescriptionLine, supersetLabel } from '@/ui/format';
 
 export default function TodayScreen() {
@@ -18,7 +18,7 @@ export default function TodayScreen() {
   const [showList, setShowList] = useState(false);
   const [rating, setRating] = useState<Readiness | null>(null);
   const [goals, setGoals] = useState<GoalCycleRecord | null>(null);
-  const [backup, setBackup] = useState<{ dir: boolean; age: number | null; restoreDismissed: boolean }>({ dir: true, age: 0, restoreDismissed: true });
+  const [backup, setBackup] = useState<BackupStatus | null>(null);
   const cycleIndex = output?.goalCycle.index;
 
   useFocusEffect(
@@ -26,7 +26,15 @@ export default function TodayScreen() {
       refresh();
       getCheckIn(db, today()).then((c) => setRating(c?.readiness ?? null));
       (async () => {
-        setBackup({ dir: !!(await getFlag(db, 'backupDir')), age: await backupAgeDays(db), restoreDismissed: !!(await getFlag(db, 'restoreDismissed')) });
+        if (!(await getFlag(db, 'welcomeDone'))) {
+          const any = await db.getFirstAsync<{ n: number }>('SELECT (SELECT COUNT(*) FROM sessions) + (SELECT COUNT(*) FROM check_ins) + (SELECT COUNT(*) FROM meal_logs) AS n');
+          if ((any?.n ?? 0) > 0) await setFlag(db, 'welcomeDone', '1');
+          else {
+            router.replace('/welcome');
+            return;
+          }
+        }
+        setBackup(await backupStatus(db));
         if (cycleIndex != null) setGoals(await getGoalCycle(db, cycleIndex));
       })();
     }, [db, refresh, cycleIndex]),
@@ -83,25 +91,11 @@ export default function TodayScreen() {
         </View>
       </Row>
 
-      {!backup.restoreDismissed && input.sessions.length === 0 && input.checkIns.length === 0 ? (
-        <Card accent={C.blue}>
-          <T k="h3">New phone or reinstall?</T>
-          <T k="muted">Restore your backup in Coach → Import backup. Otherwise start fresh.</T>
-          <Row>
-            <Btn small kind="secondary" title="Restore backup" onPress={() => router.push('/settings')} />
-            <Btn small kind="ghost" title="Start fresh" onPress={async () => {
-              await setFlag(db, 'restoreDismissed', '1');
-              setBackup({ ...backup, restoreDismissed: true });
-            }} />
-          </Row>
-        </Card>
-      ) : null}
-
-      {input.sessions.length > 3 && (!backup.dir || (backup.age ?? 99) > 14) ? (
-        <Card accent={C.yellow}>
-          <T k="h3">{backup.dir ? `Last backup ${backup.age ?? '?'} days ago` : 'No automatic backup yet'}</T>
-          <T k="muted">Your data lives only on this phone. Set a weekly backup folder.</T>
-          <Btn small kind="secondary" title="Set up backup" onPress={() => router.push('/connections')} />
+      {backup && backup.supported && (backup.state === 'failed' || backup.state === 'stale' || (backup.state === 'off' && input.sessions.length > 3)) ? (
+        <Card accent={backup.state === 'failed' ? C.red : C.yellow}>
+          <T k="h3">{backup.state === 'failed' ? 'Backup failed' : backup.state === 'stale' ? 'Backup is overdue' : 'No automatic backup yet'}</T>
+          <T k="muted">{backup.state === 'failed' ? backup.failure : 'Your data lives only on this phone. Turn on nightly backup.'}</T>
+          <Btn small kind="secondary" title={backup.state === 'off' ? 'Set up backup' : 'Fix backup'} onPress={() => router.push('/backup')} />
         </Card>
       ) : null}
 
@@ -155,7 +149,7 @@ export default function TodayScreen() {
           {showList
             ? session.exercises.map((e) => (
                 <View key={e.slotExerciseId} style={{ gap: 2 }}>
-                  <T k="small" style={{ fontWeight: '700' }}>
+                  <T k="small" style={{ fontFamily: F.semi }}>
                     {e.supersetGroup ? `${supersetLabel(session.exercises, e.supersetGroup)} · ` : ''}
                     {getExercise(e.exerciseId).name}
                   </T>
