@@ -33,7 +33,7 @@ jobs:
         run: cp signing/recomp90.keystore android/app/debug.keystore
       - name: Build release APK
         working-directory: android
-        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,x86_64
       - name: Rename APK
         run: cp android/app/build/outputs/apk/release/app-release.apk recomp90.apk
       - uses: actions/upload-artifact@v4
