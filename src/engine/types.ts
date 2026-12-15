@@ -219,6 +219,8 @@ export interface DailyCheckIn {
   /** Estimated intake for the day (kcal), from meal logs. */
   intakeKcal?: number;
   proteinG?: number;
+  /** Share of main meals eaten as planned that day (0-1), from meal logs. */
+  mealAdherence?: number;
   /** Medical red flag reported (chest pain, fainting, numbness, severe breathlessness). */
   medicalRedFlag?: boolean;
 }

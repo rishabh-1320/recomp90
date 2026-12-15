@@ -22,6 +22,7 @@ import { blockPosition, programWeek, rirOffset, poorReadinessDays } from './mode
 import { estimateEnergy, type EnergyEstimate } from './models/energy';
 import { liftHistory, liftStatus, type LiftStatus } from './models/strength';
 import { musclesOf, hardSetsByMuscle } from './models/volume';
+import { nutritionReview, type NutritionReview } from './models/review';
 
 export const ENGINE_VERSION = '0.1.0';
 
@@ -44,6 +45,7 @@ export interface EngineOutput {
   paused: { reason: string } | null;
   load: LoadState;
   energy: EnergyEstimate;
+  review: NutritionReview;
   readinessToday: ReadinessResult | null;
   week: PlannedDay[];
   lifts: LiftSummary[];
@@ -190,6 +192,15 @@ export function runEngine(input: EngineInput): EngineOutput {
     today: input.today,
   });
   decisions.push({ ruleId: 'nutrition.energy', tier: 6, date: input.today, explanation: energy.explanation });
+  const review = nutritionReview({
+    profile: input.profile,
+    checkIns: input.checkIns,
+    measurements: input.measurements,
+    liftPoints: ctx.lifts.map((l) => l.points),
+    today: input.today,
+  });
+  if (review.ready) decisions.push({ ruleId: review.ruleId, tier: 6, date: input.today, explanation: review.explanation });
+  const baseKcal = energy.targetKcal + review.kcalChange;
 
   const monday = weekStart(input.today);
   const days: PlannedDay[] = [];
@@ -215,7 +226,7 @@ export function runEngine(input: EngineInput): EngineOutput {
       weekday: wd,
       slot,
       status,
-      kcalTarget: energy.targetKcal + (isRunDay ? input.profile.runDayCarbBumpKcal : 0),
+      kcalTarget: baseKcal + (isRunDay ? input.profile.runDayCarbBumpKcal : 0),
       proteinTarget: input.profile.proteinTargetG,
     };
     if (override?.reason === 'skipped' || override?.reason === 'movedAway') {
@@ -248,6 +259,7 @@ export function runEngine(input: EngineInput): EngineOutput {
     paused,
     load: ctx.load,
     energy,
+    review,
     readinessToday: todayReadiness,
     week: days,
     lifts: ctx.lifts,
