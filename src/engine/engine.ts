@@ -1,0 +1,248 @@
+import type {
+  Decision,
+  EngineInput,
+  ISODate,
+  Muscle,
+  PlannedDay,
+  PlannedSession,
+  Readiness,
+  ReadinessInputs,
+  RunType,
+  TemplateId,
+} from './types';
+import { addDays, diffDays, weekday, weekStart } from './dates';
+import { TEMPLATES } from './knowledge/templates';
+import { getExercise, EXERCISES } from './knowledge/exercises';
+import { buildSession } from './planner/session';
+import { planWeekRuns } from './planner/runs';
+import { loadState, type LoadState } from './models/load';
+import { readinessScore, normalSleep, baselineRhr, sleepDebt, type ReadinessResult } from './models/readiness';
+import { blockPosition, programWeek, rirOffset, poorReadinessDays } from './models/program';
+import { estimateEnergy, type EnergyEstimate } from './models/energy';
+import { liftHistory, liftStatus, type LiftStatus } from './models/strength';
+import { musclesOf, hardSetsByMuscle } from './models/volume';
+
+export const ENGINE_VERSION = '0.1.0';
+
+export interface LiftSummary {
+  exerciseId: string;
+  name: string;
+  e1rm: number | null;
+  status: LiftStatus;
+  points: { date: ISODate; e1rm: number }[];
+}
+
+export interface EngineOutput {
+  engineVersion: string;
+  today: ISODate;
+  programWeek: number;
+  block: number;
+  blockWeek: number;
+  deload: boolean;
+  deloadReason: string | null;
+  paused: { reason: string } | null;
+  load: LoadState;
+  energy: EnergyEstimate;
+  readinessToday: ReadinessResult | null;
+  week: PlannedDay[];
+  lifts: LiftSummary[];
+  weeklyHardSets: Partial<Record<Muscle, number>>;
+  decisions: Decision[];
+}
+
+export interface SessionRequest {
+  date: ISODate;
+  templateId: TemplateId;
+  mode?: 'standard' | 'express' | 'evening';
+  readiness?: ReadinessInputs;
+  swaps?: Record<string, string>;
+}
+
+/** Body weight on a date: latest weigh-in on or before it, else start weight. */
+export function bodyWeightOn(input: EngineInput, d: ISODate): number {
+  let best: { date: string; w: number } | null = null;
+  for (const c of input.checkIns) {
+    if (c.weightKg != null && c.date <= d && (!best || c.date > best.date)) best = { date: c.date, w: c.weightKg };
+  }
+  return best?.w ?? input.profile.startWeightKg;
+}
+
+function safetyPause(input: EngineInput): { reason: string } | null {
+  const recent = input.checkIns.filter((c) => diffDays(input.today, c.date) >= 0 && diffDays(input.today, c.date) <= 1);
+  if (recent.some((c) => c.medicalRedFlag)) {
+    return { reason: 'You reported a medical red flag (chest pain, fainting, numbness or severe breathlessness). Training is paused. Please get checked by a doctor, then clear the flag in Settings.' };
+  }
+  if (recent.some((c) => c.date === input.today && (c.tags ?? []).includes('sickBelowNeck'))) {
+    return { reason: 'Illness below the neck (fever, chest, stomach): no training today. Gap rules apply when you return.' };
+  }
+  return null;
+}
+
+function earlyDeload(input: EngineInput, load: LoadState, lifts: LiftSummary[]): string | null {
+  const signals: string[] = [];
+  if (load.ratio != null && load.ratio > 1.5) signals.push(`load ratio ${load.ratio.toFixed(2)}`);
+  const regressing = lifts.filter((l) => l.status === 'regressing').length;
+  if (regressing >= 2) signals.push(`${regressing} lifts going backwards`);
+  if (poorReadinessDays(input.checkIns, input.today) >= 4) signals.push('Yellow or Red readiness on 4+ of the last 7 days');
+  return signals.length >= 2 ? `Early deload: ${signals.join(' and ')}.` : null;
+}
+
+function readinessFor(input: EngineInput, ri: ReadinessInputs | undefined, templateId: TemplateId | null, load: LoadState): ReadinessResult | null {
+  const checkIn = input.checkIns.find((c) => c.date === input.today);
+  const merged: ReadinessInputs = {
+    rating: ri?.rating ?? checkIn?.readiness,
+    sleepHours: ri?.sleepHours ?? checkIn?.sleepHours,
+    energy: ri?.energy ?? checkIn?.energy,
+    soreness: ri?.soreness ?? checkIn?.soreness,
+    restingHr: ri?.restingHr ?? checkIn?.restingHr,
+  };
+  if (!merged.rating && merged.sleepHours == null && merged.energy == null && !merged.soreness) return null;
+  const targets = templateId ? musclesOf(TEMPLATES[templateId].slots.map((s) => s.exerciseId)) : [];
+  return readinessScore({
+    inputs: merged,
+    targetMuscles: targets,
+    normalSleepH: normalSleep(input.checkIns, input.today),
+    loadRatio: load.ratio,
+    baselineRhr: baselineRhr(input.checkIns, input.today),
+  });
+}
+
+export function liftSummaries(input: EngineInput): LiftSummary[] {
+  const ids = new Set<string>();
+  for (const s of input.sessions) for (const set of s.sets) if (EXERCISES[set.exerciseId]) ids.add(set.exerciseId);
+  return [...ids].map((id) => {
+    const ex = getExercise(id);
+    const pts = liftHistory(ex, input.sessions, (d) => bodyWeightOn(input, d), input.params.rirBias);
+    const st = liftStatus(pts);
+    return { exerciseId: id, name: ex.name, e1rm: st.trend, status: st.status, points: pts };
+  });
+}
+
+interface Context {
+  pw: number;
+  block: number;
+  blockWeek: number;
+  deload: boolean;
+  deloadReason: string | null;
+  load: LoadState;
+  lifts: LiftSummary[];
+}
+
+function context(input: EngineInput): Context {
+  const pw = programWeek(input.profile.programStart, input.sessions, input.today);
+  const pos = blockPosition(pw, input.params);
+  const load = loadState(input.sessions, input.runs, input.today);
+  const lifts = liftSummaries(input);
+  const early = pos.isDeload ? null : earlyDeload(input, load, lifts);
+  return {
+    pw,
+    block: pos.block,
+    blockWeek: pos.blockWeek,
+    deload: pos.isDeload || early != null,
+    deloadReason: pos.isDeload ? `Planned deload: week ${pos.blockWeek} of block ${pos.block}. About half the sets, same weights, 3+ RIR.` : early,
+    load,
+    lifts,
+  };
+}
+
+/** Build one gym session on demand (Today screen, Express, evening fallback, swaps). */
+export function planSession(input: EngineInput, req: SessionRequest, ctx = context(input)): PlannedSession {
+  const r = req.date === input.today ? readinessFor(input, req.readiness, req.templateId, ctx.load) : null;
+  const readiness: Readiness = r?.color ?? 'green';
+  return buildSession({
+    date: req.date,
+    templateId: req.templateId,
+    mode: req.mode ?? 'standard',
+    readiness,
+    history: input.sessions,
+    bodyWeightKg: bodyWeightOn(input, req.date),
+    params: input.params,
+    programWeek: ctx.pw,
+    block: ctx.block,
+    blockWeek: ctx.blockWeek,
+    rirOffset: rirOffset(ctx.block, ctx.blockWeek),
+    deload: ctx.deload,
+    deloadReason: ctx.deloadReason ?? undefined,
+    sleepDebt: sleepDebt(input.checkIns, input.today),
+    swaps: req.swaps,
+  });
+}
+
+/** Full engine pass: state + this week's plan (Mon-Sun) + decisions. */
+export function runEngine(input: EngineInput): EngineOutput {
+  const ctx = context(input);
+  const decisions: Decision[] = [];
+  const paused = safetyPause(input);
+  if (paused) decisions.push({ ruleId: 'safety.pause', tier: 1, date: input.today, explanation: paused.reason });
+  if (ctx.deload && ctx.deloadReason) decisions.push({ ruleId: 'recovery.deload', tier: 2, date: input.today, explanation: ctx.deloadReason });
+
+  const energy = estimateEnergy({
+    profile: input.profile,
+    params: input.params,
+    checkIns: input.checkIns,
+    waterEvents: input.waterEvents,
+    today: input.today,
+  });
+  decisions.push({ ruleId: 'nutrition.energy', tier: 6, date: input.today, explanation: energy.explanation });
+
+  const monday = weekStart(input.today);
+  const days: PlannedDay[] = [];
+  const runDays: { date: ISODate; runType: RunType }[] = [];
+  for (let i = 0; i < 7; i++) {
+    const date = addDays(monday, i);
+    const slot = input.profile.weekLayout[weekday(date)];
+    if (slot.kind === 'run') runDays.push({ date, runType: slot.runType });
+  }
+  const plannedRuns = planWeekRuns({ runs: input.runs, weekMonday: monday, programWeek: ctx.pw, deload: ctx.deload, days: runDays });
+
+  const todayReadiness = readinessFor(input, undefined, null, ctx.load);
+
+  for (let i = 0; i < 7; i++) {
+    const date = addDays(monday, i);
+    const wd = weekday(date);
+    const slot = input.profile.weekLayout[wd];
+    const isRunDay = slot.kind === 'run';
+    let status: PlannedDay['status'] = date < input.today ? 'missed' : date === input.today ? 'today' : 'planned';
+    const day: PlannedDay = {
+      date,
+      weekday: wd,
+      slot,
+      status,
+      kcalTarget: energy.targetKcal + (isRunDay ? input.profile.runDayCarbBumpKcal : 0),
+      proteinTarget: input.profile.proteinTargetG,
+    };
+    if (slot.kind === 'rest') {
+      day.status = date < input.today ? 'done' : status;
+    } else if (slot.kind === 'gym') {
+      const done = input.sessions.some((s) => s.date === date && (s.templateId === slot.templateId || s.templateId == null));
+      if (done) day.status = 'done';
+      if (!paused && date >= input.today) day.session = planSession(input, { date, templateId: slot.templateId }, ctx);
+    } else {
+      const done = input.runs.some((r) => r.date === date);
+      if (done) day.status = 'done';
+      const run = plannedRuns.find((r) => r.date === date);
+      if (run && !paused) day.run = run;
+      if (!done && date < input.today && slot.runType !== 'long') day.kcalTarget -= input.profile.runDayCarbBumpKcal;
+    }
+    days.push(day);
+  }
+
+  const weekSessions = input.sessions.filter((s) => s.date >= monday && s.date <= addDays(monday, 6));
+  return {
+    engineVersion: ENGINE_VERSION,
+    today: input.today,
+    programWeek: ctx.pw,
+    block: ctx.block,
+    blockWeek: ctx.blockWeek,
+    deload: ctx.deload,
+    deloadReason: ctx.deloadReason,
+    paused,
+    load: ctx.load,
+    energy,
+    readinessToday: todayReadiness,
+    week: days,
+    lifts: ctx.lifts,
+    weeklyHardSets: hardSetsByMuscle(weekSessions),
+    decisions,
+  };
+}
