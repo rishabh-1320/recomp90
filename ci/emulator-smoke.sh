@@ -3,7 +3,7 @@
 set -x
 mkdir -p out
 PKG=com.rishabh.recomp90
-dl() { curl -sSL -o "$1.apk" "https://github.com/rishabh-1320/recomp90/releases/download/$1/recomp90.apk"; ls -l "$1.apk"; }
+dl() { if [ "$1" = latest ]; then u="https://github.com/rishabh-1320/recomp90/releases/latest/download/recomp90.apk"; else u="https://github.com/rishabh-1320/recomp90/releases/download/$1/recomp90.apk"; fi; curl -sSL -o "$1.apk" "$u"; ls -l "$1.apk"; }
 launch() {
   adb logcat -c
   adb shell am start -W -n $PKG/.MainActivity
