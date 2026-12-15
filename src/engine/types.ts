@@ -246,6 +246,14 @@ export interface EngineInput {
   checkIns: DailyCheckIn[];
   measurements: Measurement[];
   waterEvents: WaterEvent[];
+  /** Per-date changes from the rescheduler (moved or skipped sessions). */
+  dayOverrides?: Record<ISODate, DayOverride>;
+}
+
+export interface DayOverride {
+  slot: DaySlot;
+  reason: 'skipped' | 'movedAway' | 'movedHere' | 'travel';
+  note?: string;
 }
 
 export interface PlannedExercise {

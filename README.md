@@ -1,56 +1,51 @@
-# Welcome to your Expo app 👋
+# Recomp90
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Personal Android training coach. On-device only: no login, no server, no backend.
 
-## Get started
+- **Engine** (`src/engine`): pure TypeScript. Logs + profile + knowledge in, plan + decisions out. No UI or storage code. Spec: the "Recomp engine design" doc (Revision 2) and the Recomp90 PRD.
+- **Data** (`src/data`): one SQLite database (`expo-sqlite`), versioned engine settings, JSON export/import.
+- **App** (`src/app`): Expo Router screens.
 
-1. Install dependencies
+## What works now (Phase 1)
 
-   ```bash
-   npm install
-   ```
+- Today screen: readiness tap, today's session or run, nutrition target, coach notes.
+- Two gym loggers with equal weight:
+  - **Live**: set-by-set, prefilled ghost values, +/- steppers, RIR chips, wall-clock rest timer with haptic, keep-screen-awake toggle, superset-aware rest.
+  - **After workout**: every set prefilled as planned and marked done; edit only what differed.
+  - Both auto-save every change (crash / lock resume), 1-tap busy-gym swaps (Tier 1 / Tier 2), pain triage that flags the joint and auto-swaps for 2 weeks, plate calculator, barbell ramp-up sets.
+- Express 35-min mode, Week 1 assessment prescriptions, missed-session rescheduler (skip or move, no back-to-back gym days), evening fallback check.
+- Plan tab (this week), Progress tab (e1RM trends, weight trend, weekly hard sets vs targets, load), Coach tab (profile, logging mode, versioned engine settings, water-weight events, JSON backup/restore, decision log).
+- Daily check-in (weight, sleep, readiness, energy, soreness, tags, medical red-flag pause) and run log (distance, time, effort, legs, pain).
 
-2. Start the app
+## Engine rules implemented
 
-   ```bash
-   npx expo start
-   ```
+Double progression (+2.5 kg upper / +5 kg lower), micro-progression when a jump is > 7.5% of the load, e1RM re-basing capped at +10%, back-off after failed sets, RIR bias correction, readiness score (Green/Yellow/Red adjustments), sleep-debt cap, program-week drift (needs 2+ gym sessions), 4+1 blocks with planned and early deloads, gap step-backs, session time budget with priority fill order, adaptive TDEE with 3-week baseline and water-event freeze, body-composition signal, 10% run progression with pain and missed-long-run rules.
 
-In the output, you'll find options to open the app in a
+## Not built yet
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+Phase 2: Indian meal planner with 4 diet modes and swaps, fibre/creatine/water toggles, calorie feedback loop UI. Phase 3: bi-weekly goals, plateau breaker prompts, Health Connect, weekly auto-backup to a folder, notifications.
 
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Develop
 
 ```bash
-npm run reset-project
+npm install
+npm test            # engine tests (vitest)
+npm run typecheck
+npx expo lint
+npx expo start      # needs a development build (native modules)
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+## Build an APK
 
-### Other setup steps
+Cloud (needs a free Expo account):
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+```bash
+npx eas-cli@latest build -p android --profile preview
+```
 
-## Learn more
+Local (needs Android SDK + JDK 17):
 
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+```bash
+npx expo prebuild -p android
+cd android && ./gradlew assembleRelease
+```

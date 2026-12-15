@@ -1,5 +1,6 @@
 import type {
   Decision,
+  DaySlot,
   EngineInput,
   ISODate,
   Muscle,
@@ -58,6 +59,10 @@ export interface SessionRequest {
   swaps?: Record<string, string>;
 }
 
+export function slotOn(input: EngineInput, date: ISODate): DaySlot {
+  return input.dayOverrides?.[date]?.slot ?? input.profile.weekLayout[weekday(date)];
+}
+
 /** Body weight on a date: latest weigh-in on or before it, else start weight. */
 export function bodyWeightOn(input: EngineInput, d: ISODate): number {
   let best: { date: string; w: number } | null = null;
@@ -109,7 +114,8 @@ function readinessFor(input: EngineInput, ri: ReadinessInputs | undefined, templ
 
 export function liftSummaries(input: EngineInput): LiftSummary[] {
   const ids = new Set<string>();
-  for (const s of input.sessions) for (const set of s.sets) if (EXERCISES[set.exerciseId]) ids.add(set.exerciseId);
+  // Bodyweight-only moves have no meaningful load-based 1RM; they are tracked by reps.
+  for (const s of input.sessions) for (const set of s.sets) if (EXERCISES[set.exerciseId] && EXERCISES[set.exerciseId].loadType !== 'bodyweight') ids.add(set.exerciseId);
   return [...ids].map((id) => {
     const ex = getExercise(id);
     const pts = liftHistory(ex, input.sessions, (d) => bodyWeightOn(input, d), input.params.rirBias);
@@ -190,7 +196,7 @@ export function runEngine(input: EngineInput): EngineOutput {
   const runDays: { date: ISODate; runType: RunType }[] = [];
   for (let i = 0; i < 7; i++) {
     const date = addDays(monday, i);
-    const slot = input.profile.weekLayout[weekday(date)];
+    const slot = slotOn(input, date);
     if (slot.kind === 'run') runDays.push({ date, runType: slot.runType });
   }
   const plannedRuns = planWeekRuns({ runs: input.runs, weekMonday: monday, programWeek: ctx.pw, deload: ctx.deload, days: runDays });
@@ -200,7 +206,8 @@ export function runEngine(input: EngineInput): EngineOutput {
   for (let i = 0; i < 7; i++) {
     const date = addDays(monday, i);
     const wd = weekday(date);
-    const slot = input.profile.weekLayout[wd];
+    const slot = slotOn(input, date);
+    const override = input.dayOverrides?.[date];
     const isRunDay = slot.kind === 'run';
     let status: PlannedDay['status'] = date < input.today ? 'missed' : date === input.today ? 'today' : 'planned';
     const day: PlannedDay = {
@@ -211,7 +218,9 @@ export function runEngine(input: EngineInput): EngineOutput {
       kcalTarget: energy.targetKcal + (isRunDay ? input.profile.runDayCarbBumpKcal : 0),
       proteinTarget: input.profile.proteinTargetG,
     };
-    if (slot.kind === 'rest') {
+    if (override?.reason === 'skipped' || override?.reason === 'movedAway') {
+      day.status = 'skipped';
+    } else if (slot.kind === 'rest') {
       day.status = date < input.today ? 'done' : status;
     } else if (slot.kind === 'gym') {
       const done = input.sessions.some((s) => s.date === date && (s.templateId === slot.templateId || s.templateId == null));

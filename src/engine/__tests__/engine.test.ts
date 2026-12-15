@@ -98,3 +98,27 @@ describe('simulated 16 weeks', () => {
     expect(bench?.points.length).toBeGreaterThan(10);
   });
 });
+
+describe('day overrides', () => {
+  it('moves a missed Tuesday session to Wednesday and marks Tuesday skipped', () => {
+    const input = baseInput('2027-01-06');
+    input.dayOverrides = {
+      '2027-01-05': { slot: { kind: 'gym', templateId: 'A' }, reason: 'movedAway' },
+      '2027-01-06': { slot: { kind: 'gym', templateId: 'A' }, reason: 'movedHere', note: 'from Tue' },
+    };
+    const out = runEngine(input);
+    expect(out.week[1].status).toBe('skipped');
+    expect(out.week[2].slot).toEqual({ kind: 'gym', templateId: 'A' });
+    expect(out.week[2].session?.templateId).toBe('A');
+    expect(out.week.filter((d) => d.run)).toHaveLength(2);
+  });
+});
+
+describe('lift summaries', () => {
+  it('skip bodyweight-only exercises', () => {
+    const input = baseInput('2027-01-09');
+    input.sessions.push(session('2027-01-05', 'A', [...sets('hanging_leg_raise', 0, [12, 12]), ...sets('bb_bench', 30, [8])]));
+    const out = runEngine(input);
+    expect(out.lifts.map((l) => l.exerciseId)).toEqual(['bb_bench']);
+  });
+});
