@@ -10,7 +10,9 @@ sleep 30
 adb exec-out screencap -p > out/start.png
 adb logcat -d > out/logcat.txt
 if grep -q "FATAL EXCEPTION" out/logcat.txt || ! adb shell pidof $PKG; then
-  grep -A30 "FATAL EXCEPTION" out/logcat.txt | head -60
+  # Surface the crash as annotations (readable through the API without downloading artifacts).
+  grep -A25 "FATAL EXCEPTION" out/logcat.txt | head -26 | sed 's/^.*AndroidRuntime: //' | while IFS= read -r l; do echo "::error::$l"; done
+  grep -E "ReactNativeJS|E ReactNative|Hermes" out/logcat.txt | head -15 | while IFS= read -r l; do echo "::error::$l"; done
   echo "::error::App crashed or closed on start"
   exit 1
 fi
