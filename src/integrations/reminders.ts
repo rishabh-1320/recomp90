@@ -29,6 +29,7 @@ export const DEFAULT_REMINDERS: Reminder[] = [
 
 // AndroidImportance.DEFAULT (the enum trips the import lint rule).
 const IMPORTANCE_DEFAULT = 5 as Notifications.AndroidImportance;
+const IMPORTANCE_HIGH = 6 as Notifications.AndroidImportance;
 
 let handlerSet = false;
 
@@ -65,4 +66,34 @@ export async function loadReminders(db: SQLiteDatabase): Promise<Reminder[]> {
   if (!saved) return DEFAULT_REMINDERS;
   // Keep reminders added in later app versions.
   return DEFAULT_REMINDERS.map((d) => saved.find((s) => s.id === d.id) ?? d);
+}
+
+/** Rest-over alert that fires even with the phone locked. Returns the notification id. */
+export async function scheduleRestAlert(seconds: number, body: string): Promise<string | null> {
+  if (Platform.OS === 'web' || seconds < 5) return null;
+  try {
+    const perm = await Notifications.getPermissionsAsync();
+    if (!perm.granted) {
+      const req = await Notifications.requestPermissionsAsync();
+      if (!req.granted) return null;
+    }
+    if (!handlerSet) {
+      Notifications.setNotificationHandler({
+        handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: false, shouldPlaySound: true, shouldSetBadge: false }),
+      });
+      handlerSet = true;
+    }
+    await Notifications.setNotificationChannelAsync('rest', { name: 'Rest timer', importance: IMPORTANCE_HIGH, vibrationPattern: [0, 400, 200, 400] });
+    return await Notifications.scheduleNotificationAsync({
+      content: { title: 'Rest over', body },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: Math.round(seconds), channelId: 'rest' },
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function cancelRestAlert(id: string | null): Promise<void> {
+  if (!id || Platform.OS === 'web') return;
+  await Notifications.cancelScheduledNotificationAsync(id).catch(() => {});
 }

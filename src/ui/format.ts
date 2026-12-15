@@ -20,11 +20,30 @@ export function prescriptionLine(e: PlannedExercise): string {
 }
 
 export function dayLabel(d: ISODate): string {
-  const x = parse(d);
-  return `${WEEKDAY_NAMES[x.getUTCDay()]} ${x.getUTCDate()}/${x.getUTCMonth() + 1}`;
+  return shortDate(d);
 }
 
 export function mmss(ms: number): string {
   const s = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
+
+/** Template superset codes (A4, B2…) mean nothing on screen: number pairs in order instead. */
+export function supersetLabel(exercises: { supersetGroup?: string }[], group: string): string {
+  const order = [...new Set(exercises.map((e) => e.supersetGroup).filter((g): g is string => !!g))];
+  return `Superset ${order.indexOf(group) + 1}`;
+}
+
+/** One date style everywhere: "Tue 15 Dec". */
+export function shortDate(d: ISODate): string {
+  const x = parse(d);
+  return `${WEEKDAY_NAMES[x.getUTCDay()]} ${x.getUTCDate()} ${MONTHS[x.getUTCMonth()]}`;
+}
+
+/** Without weekday: "15 Dec". */
+export function dayMonth(d: ISODate): string {
+  const x = parse(d);
+  return `${x.getUTCDate()} ${MONTHS[x.getUTCMonth()]}`;
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

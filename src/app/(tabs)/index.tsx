@@ -1,20 +1,21 @@
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { GYM_WARMUP, RUN_WARMUP, evaluateGoal, getExercise, planSession, type PlannedDay, type Readiness } from '@/engine';
+import { RUN_WARMUP, evaluateGoal, getExercise, planSession, type PlannedDay, type Readiness } from '@/engine';
 import { useEngine } from '@/state/engine';
 import { getCheckIn, getFlag, getGoalCycle, saveCheckIn, setFlag, startSession, today, type GoalCycleRecord, type Variant } from '@/data/repo';
 import { backupAgeDays } from '@/integrations/autobackup';
-import { Btn, Card, Chip, Divider, Pill, ProgressBar, Row, Screen, T } from '@/ui/kit';
-import { C, readinessColor, S } from '@/ui/theme';
-import { dayLabel, prescriptionLine } from '@/ui/format';
+import { Btn, Card, Chip, Divider, ErrorState, Loading, Pill, ProgressBar, Row, Screen, T } from '@/ui/kit';
+import { C, readinessColor } from '@/ui/theme';
+import { dayLabel, dayMonth, prescriptionLine, supersetLabel } from '@/ui/format';
 
 export default function TodayScreen() {
   const db = useSQLiteContext();
   const { output, input, active, refresh, error } = useEngine();
   const [express, setExpress] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [showList, setShowList] = useState(false);
   const [rating, setRating] = useState<Readiness | null>(null);
   const [goals, setGoals] = useState<GoalCycleRecord | null>(null);
   const [backup, setBackup] = useState<{ dir: boolean; age: number | null; restoreDismissed: boolean }>({ dir: true, age: 0, restoreDismissed: true });
@@ -31,8 +32,8 @@ export default function TodayScreen() {
     }, [db, refresh, cycleIndex]),
   );
 
-  if (error) return <Screen><T color={C.red}>{error}</T></Screen>;
-  if (!output || !input) return <Screen><ActivityIndicator color={C.accent} /></Screen>;
+  if (error) return <ErrorState message={error} onRetry={refresh} />;
+  if (!output || !input) return <Loading />;
 
   const day = output.week.find((d) => d.date === output.today) as PlannedDay;
   const doneToday = day.status === 'done';
@@ -60,8 +61,17 @@ export default function TodayScreen() {
   const session = day.session && express && day.slot.kind === 'gym' ? planSession(input, { date: day.date, templateId: day.slot.templateId, mode: 'express' }) : day.session;
   const rd = output.readinessToday;
 
+  const canStart = day.slot.kind === 'gym' && !!session && !doneToday && !active;
+  const footer = active ? (
+    <Btn title="Resume workout" onPress={() => router.push({ pathname: '/workout/[id]', params: { id: active.id } })} />
+  ) : canStart ? (
+    <Btn title={`Start ${session!.name} · ${session!.estimatedMinutes} min`} disabled={busy} onPress={() => begin('live')} />
+  ) : day.slot.kind === 'run' && day.run && !doneToday ? (
+    <Btn title={`Log ${day.run.distanceKm} km run`} onPress={() => router.push({ pathname: '/run-log', params: { date: day.date, type: day.run!.runType, km: String(day.run!.distanceKm) } })} />
+  ) : undefined;
+
   return (
-    <Screen>
+    <Screen footer={footer}>
       <Row style={{ justifyContent: 'space-between' }}>
         <View>
           <T k="label">{dayLabel(day.date)}</T>
@@ -69,7 +79,7 @@ export default function TodayScreen() {
         </View>
         <View style={{ alignItems: 'flex-end', gap: 4 }}>
           <Pill text={`Week ${output.programWeek}`} color={C.blue} />
-          {output.deload ? <Pill text="Deload" color={C.yellow} /> : <T k="muted">Block {output.block} · wk {output.blockWeek}</T>}
+          {output.deload ? <Pill text="Deload week" color={C.yellow} /> : null}
         </View>
       </Row>
 
@@ -78,7 +88,7 @@ export default function TodayScreen() {
           <T k="h3">New phone or reinstall?</T>
           <T k="muted">Restore your backup in Coach → Import backup. Otherwise start fresh.</T>
           <Row>
-            <Btn small title="Restore backup" onPress={() => router.push('/settings')} />
+            <Btn small kind="secondary" title="Restore backup" onPress={() => router.push('/settings')} />
             <Btn small kind="ghost" title="Start fresh" onPress={async () => {
               await setFlag(db, 'restoreDismissed', '1');
               setBackup({ ...backup, restoreDismissed: true });
@@ -91,7 +101,7 @@ export default function TodayScreen() {
         <Card accent={C.yellow}>
           <T k="h3">{backup.dir ? `Last backup ${backup.age ?? '?'} days ago` : 'No automatic backup yet'}</T>
           <T k="muted">Your data lives only on this phone. Set a weekly backup folder.</T>
-          <Btn small title="Set up backup" onPress={() => router.push('/connections')} />
+          <Btn small kind="secondary" title="Set up backup" onPress={() => router.push('/connections')} />
         </Card>
       ) : null}
 
@@ -99,7 +109,7 @@ export default function TodayScreen() {
         <Card accent={C.blue}>
           <T k="h3">Test week</T>
           <T k="muted">Light sessions. Log max push-ups, max pull-ups, a 5 km time trial, dead hang, full measurements and photos.</T>
-          <Btn small title="Log benchmarks" onPress={() => router.push('/measure')} />
+          <Btn small kind="secondary" title="Log benchmarks" onPress={() => router.push('/measure')} />
         </Card>
       ) : null}
 
@@ -113,8 +123,7 @@ export default function TodayScreen() {
       {active ? (
         <Card accent={C.blue}>
           <T k="h3">Workout in progress</T>
-          <T k="muted">Saved set by set. Pick up where you left off.</T>
-          <Btn title="Resume workout" onPress={() => router.push({ pathname: '/workout/[id]', params: { id: active.id } })} />
+          <T k="muted">Saved set by set. Resume below where you left off.</T>
         </Card>
       ) : null}
 
@@ -138,15 +147,22 @@ export default function TodayScreen() {
             <T k="h2">{session.name}</T>
             {doneToday ? <Pill text="Done" color={C.accent} /> : <T k="muted">~{session.estimatedMinutes} min</T>}
           </Row>
-          {session.exercises.map((e) => (
-            <View key={e.slotExerciseId} style={{ gap: 2 }}>
-              <T k="small" style={{ fontWeight: '700' }}>
-                {e.supersetGroup ? `${e.supersetGroup} · ` : ''}
-                {getExercise(e.exerciseId).name}
-              </T>
-              <T k="muted">{prescriptionLine(e)}</T>
-            </View>
-          ))}
+          <Pressable accessibilityRole="button" onPress={() => setShowList(!showList)}>
+            <T k="small" color={C.blue}>
+              {session.exercises.length} exercises · {showList ? 'hide list ▲' : 'show list ▼'}
+            </T>
+          </Pressable>
+          {showList
+            ? session.exercises.map((e) => (
+                <View key={e.slotExerciseId} style={{ gap: 2 }}>
+                  <T k="small" style={{ fontWeight: '700' }}>
+                    {e.supersetGroup ? `${supersetLabel(session.exercises, e.supersetGroup)} · ` : ''}
+                    {getExercise(e.exerciseId).name}
+                  </T>
+                  <T k="muted">{prescriptionLine(e)}</T>
+                </View>
+              ))
+            : null}
           {session.decisions.length ? (
             <>
               <Divider />
@@ -160,16 +176,9 @@ export default function TodayScreen() {
             <>
               <Divider />
               <Row style={{ flexWrap: 'wrap' }}>
-                <Chip label="Express 35 min" selected={express} onPress={() => setExpress(!express)} />
+                <Chip label="Express · 35 min" selected={express} onPress={() => setExpress(!express)} />
               </Row>
-              <T k="label">5-min warm-up</T>
-              {GYM_WARMUP.map((w) => (
-                <T key={w} k="muted">• {w}</T>
-              ))}
-              <Row style={{ marginTop: S.sm }}>
-                <Btn style={{ flex: 1 }} title="Start live" disabled={busy} onPress={() => begin('live')} />
-                <Btn style={{ flex: 1 }} kind="secondary" title="Log after workout" disabled={busy} onPress={() => begin('after')} />
-              </Row>
+              <Btn kind="secondary" title="Log after workout" disabled={busy} onPress={() => begin('after')} />
             </>
           ) : null}
         </Card>
@@ -187,7 +196,7 @@ export default function TodayScreen() {
           {RUN_WARMUP.map((w) => (
             <T key={w} k="muted">• {w}</T>
           ))}
-          <Btn title={doneToday ? 'Log another run' : 'Log run'} onPress={() => router.push({ pathname: '/run-log', params: { date: day.date, type: day.run!.runType, km: String(day.run!.distanceKm) } })} />
+          <Btn kind="secondary" title={doneToday ? 'Log another run' : 'Log run'} onPress={() => router.push({ pathname: '/run-log', params: { date: day.date, type: day.run!.runType, km: String(day.run!.distanceKm) } })} />
         </Card>
       ) : null}
 
@@ -205,13 +214,13 @@ export default function TodayScreen() {
           <T k="h3">{day.proteinTarget} g protein</T>
         </Row>
         <T k="muted">{output.energy.explanation}</T>
-        <Btn small kind="ghost" title="Open meal plan" onPress={() => router.push('/food')} />
+        <Btn small kind="secondary" title="Open meal plan" onPress={() => router.push('/food')} />
       </Card>
 
       <Card>
         <Row style={{ justifyContent: 'space-between' }}>
           <T k="label">Bi-weekly goals</T>
-          <T k="muted">until {output.goalCycle.end.slice(5)}</T>
+          <T k="muted">until {dayMonth(output.goalCycle.end)}</T>
         </Row>
         {goals ? (
           goals.goals.map((g) => {
@@ -229,7 +238,7 @@ export default function TodayScreen() {
         ) : (
           <T k="muted">{output.goalCycle.proposed.length} goals proposed for this cycle.</T>
         )}
-        <Btn small kind="ghost" title={goals ? 'Open goals' : 'Review and accept goals'} onPress={() => router.push('/goals')} />
+        <Btn small kind="secondary" title={goals ? 'Open goals' : 'Review and accept goals'} onPress={() => router.push('/goals')} />
       </Card>
 
       <Btn kind="ghost" title="Missed a session? Adjust the week" onPress={() => router.push('/reschedule')} />

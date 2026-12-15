@@ -34,6 +34,7 @@ export default function CheckInScreen() {
   const { refresh, input } = useEngine();
   const [c, setC] = useState<DailyCheckIn>({ date: today() });
   const [waist, setWaist] = useState<number | null>(null);
+  const [more, setMore] = useState(false);
 
   useEffect(() => {
     getCheckIn(db, today()).then((x) => x && setC(x));
@@ -49,79 +50,96 @@ export default function CheckInScreen() {
     router.back();
   };
 
-  const lastWeight = [...(input?.checkIns ?? [])].reverse().find((x) => x.weightKg != null)?.weightKg ?? input?.profile.startWeightKg ?? 92;
+  const lastWeight = [...(input?.checkIns ?? [])].reverse().find((x) => x.weightKg != null && x.date !== c.date)?.weightKg ?? input?.profile.startWeightKg ?? 92;
+  const extras = (c.energy ? 1 : 0) + Object.values(c.soreness ?? {}).filter(Boolean).length + (c.tags?.length ?? 0) + (waist ? 1 : 0);
 
   return (
-    <Screen edges={['bottom']}>
+    <Screen edges={['bottom']} footer={<Btn title="Save check-in" onPress={save} />}>
       <Card>
         <T k="label">Fasted weight (after toilet)</T>
-        <Stepper value={c.weightKg ?? lastWeight} step={0.1} onChange={(v) => set({ weightKg: v })} unit="kg" />
-        {c.weightKg == null ? <T k="muted">{"Tap a value to set today's weight."}</T> : null}
+        {c.weightKg == null ? (
+          <Row style={{ flexWrap: 'wrap' }}>
+            <NumInput big value={null} placeholder={String(lastWeight)} onChange={(v) => set({ weightKg: v })} unit="type kg" width={110} />
+            <Btn small kind="secondary" title={`Same as last (${lastWeight})`} onPress={() => set({ weightKg: lastWeight })} />
+          </Row>
+        ) : (
+          <Stepper big value={c.weightKg} step={0.1} onChange={(v) => set({ weightKg: v })} unit="kg" format={(v) => v.toFixed(1)} />
+        )}
       </Card>
+
       <Card>
         <T k="label">Sleep last night</T>
-        <Stepper value={c.sleepHours ?? 7.5} step={0.5} onChange={(v) => set({ sleepHours: v })} unit="hours" />
+        <Row style={{ flexWrap: 'wrap' }}>
+          {[5, 6, 6.5, 7, 7.5, 8, 9].map((h) => (
+            <Chip key={h} label={h === 5 ? '≤5 h' : h === 9 ? '9+ h' : `${h} h`} selected={c.sleepHours === h} onPress={() => set({ sleepHours: h })} />
+          ))}
+        </Row>
       </Card>
+
       <Card>
-        <T k="label">Readiness</T>
+        <T k="label">How do you feel?</T>
         <Row>
           {(['green', 'yellow', 'red'] as Readiness[]).map((r) => (
-            <Chip key={r} label={r[0].toUpperCase() + r.slice(1)} selected={c.readiness === r} color={readinessColor[r]} onPress={() => set({ readiness: r })} />
-          ))}
-        </Row>
-        <T k="label">Energy (1–5)</T>
-        <Row>
-          {[1, 2, 3, 4, 5].map((n) => (
-            <Chip key={n} label={String(n)} selected={c.energy === n} onPress={() => set({ energy: n })} />
+            <Chip key={r} label={{ green: 'Good', yellow: 'So-so', red: 'Rough' }[r]} selected={c.readiness === r} color={readinessColor[r]} onPress={() => set({ readiness: r })} />
           ))}
         </Row>
       </Card>
-      <Card>
-        <T k="label">Sore muscles (tap to cycle 0–3)</T>
-        <Row style={{ flexWrap: 'wrap' }}>
-          {SORE.map(({ m, label }) => {
-            const v = c.soreness?.[m] ?? 0;
-            return (
-              <Chip
-                key={m}
-                label={v ? `${label} ${v}` : label}
-                selected={v > 0}
-                color={v >= 2 ? C.red : C.yellow}
-                onPress={() => set({ soreness: { ...(c.soreness ?? {}), [m]: (v + 1) % 4 } })}
-              />
-            );
-          })}
-        </Row>
-      </Card>
-      <Card>
-        <T k="label">Day tags</T>
-        <Row style={{ flexWrap: 'wrap' }}>
-          {TAGS.map(({ t, label }) => (
-            <Chip key={t} label={label} selected={c.tags?.includes(t)} onPress={() => toggleTag(t)} />
-          ))}
-        </Row>
-      </Card>
-      <Card>
-        <T k="label">Waist at navel (weekly, optional)</T>
-        <NumInput value={waist} onChange={setWaist} unit="cm" width={90} />
-      </Card>
-      <Card accent={C.red}>
-        <T k="small">Chest pain, fainting, numbness or unusual breathlessness?</T>
-        <Btn
-          small
-          kind={c.medicalRedFlag ? 'secondary' : 'danger'}
-          title={c.medicalRedFlag ? 'Flag set (tap to clear)' : 'Report and pause training'}
-          onPress={() => {
-            if (c.medicalRedFlag) set({ medicalRedFlag: false });
-            else
-              Alert.alert('Pause training?', 'All training stops until you clear this flag. Please see a doctor.', [
-                { text: 'Cancel', style: 'cancel' },
-                { text: 'Pause', style: 'destructive', onPress: () => set({ medicalRedFlag: true }) },
-              ]);
-          }}
-        />
-      </Card>
-      <Btn title="Save check-in" onPress={save} />
+
+      <Btn small kind="ghost" title={more ? 'Hide extras ▲' : `Extras: energy, soreness, tags, waist${extras ? ` (${extras})` : ''} ▼`} onPress={() => setMore(!more)} />
+
+      {more ? (
+        <>
+          <Card>
+            <T k="label">Energy (1–5)</T>
+            <Row>
+              {[1, 2, 3, 4, 5].map((n) => (
+                <Chip key={n} label={String(n)} selected={c.energy === n} onPress={() => set({ energy: n })} />
+              ))}
+            </Row>
+            <T k="label">Sore muscles (tap to cycle 0–3)</T>
+            <Row style={{ flexWrap: 'wrap' }}>
+              {SORE.map(({ m, label }) => {
+                const v = c.soreness?.[m] ?? 0;
+                return (
+                  <Chip
+                    key={m}
+                    label={v ? `${label} ${v}` : label}
+                    selected={v > 0}
+                    color={v >= 2 ? C.red : C.yellow}
+                    onPress={() => set({ soreness: { ...(c.soreness ?? {}), [m]: (v + 1) % 4 } })}
+                  />
+                );
+              })}
+            </Row>
+          </Card>
+          <Card>
+            <T k="label">Day tags</T>
+            <Row style={{ flexWrap: 'wrap' }}>
+              {TAGS.map(({ t, label }) => (
+                <Chip key={t} label={label} selected={c.tags?.includes(t)} onPress={() => toggleTag(t)} />
+              ))}
+            </Row>
+            <T k="label">Waist at navel (weekly)</T>
+            <NumInput value={waist} onChange={setWaist} unit="cm" width={90} />
+          </Card>
+          <Card>
+            <T k="small">Chest pain, fainting, numbness or unusual breathlessness?</T>
+            <Btn
+              small
+              kind={c.medicalRedFlag ? 'secondary' : 'ghost'}
+              title={c.medicalRedFlag ? 'Medical flag set · tap to clear' : 'Report a medical red flag…'}
+              onPress={() => {
+                if (c.medicalRedFlag) set({ medicalRedFlag: false });
+                else
+                  Alert.alert('Pause training?', 'All training stops until you clear this flag. Please see a doctor.', [
+                    { text: 'Cancel', style: 'cancel' },
+                    { text: 'Pause training', style: 'destructive', onPress: () => set({ medicalRedFlag: true }) },
+                  ]);
+              }}
+            />
+          </Card>
+        </>
+      ) : null}
     </Screen>
   );
 }

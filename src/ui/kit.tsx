@@ -1,19 +1,20 @@
 import { useRef, type ReactNode } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { C, S } from './theme';
 
-export function Screen({ children, scroll = true, edges }: { children: ReactNode; scroll?: boolean; edges?: ('top' | 'bottom')[] }) {
+export function Screen({ children, scroll = true, edges, footer }: { children: ReactNode; scroll?: boolean; edges?: ('top' | 'bottom')[]; footer?: ReactNode }) {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={edges ?? ['top']}>
       {scroll ? (
-        <ScrollView contentContainerStyle={{ padding: S.lg, gap: S.md, paddingBottom: 120 }} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={{ padding: S.lg, gap: S.md, paddingBottom: footer ? 24 : 120 }} keyboardShouldPersistTaps="handled">
           {children}
         </ScrollView>
       ) : (
         <View style={{ flex: 1, padding: S.lg, gap: S.md }}>{children}</View>
       )}
+      {footer ? <View style={{ padding: S.md, gap: S.sm, borderTopWidth: 1, borderTopColor: C.border, backgroundColor: C.card }}>{footer}</View> : null}
     </SafeAreaView>
   );
 }
@@ -22,7 +23,7 @@ export function Card({ children, style, accent }: { children: ReactNode; style?:
   return <View style={[styles.card, accent ? { borderLeftWidth: 4, borderLeftColor: accent } : null, style]}>{children}</View>;
 }
 
-type TextKind = 'h1' | 'h2' | 'h3' | 'body' | 'small' | 'muted' | 'label';
+type TextKind = 'display' | 'h1' | 'h2' | 'h3' | 'body' | 'small' | 'muted' | 'label';
 export function T({ children, k = 'body', style, color, numberOfLines }: { children: ReactNode; k?: TextKind; style?: StyleProp<TextStyle>; color?: string; numberOfLines?: number }) {
   return (
     <Text numberOfLines={numberOfLines} style={[styles[k], color ? { color } : null, style]}>
@@ -64,7 +65,7 @@ export function Btn({
         styles.btn,
         small && { paddingVertical: 8, paddingHorizontal: 12, minHeight: 36 },
         { backgroundColor: bg, opacity: disabled ? 0.4 : pressed ? 0.75 : 1 },
-        kind === 'ghost' && { borderWidth: 1, borderColor: C.border },
+        kind === 'ghost' && { borderWidth: 1, borderColor: C.controlBorder },
         style,
       ]}>
       <Text style={[styles.btnText, { color: fg }, small && { fontSize: 14 }]}>{title}</Text>
@@ -73,36 +74,38 @@ export function Btn({
 }
 
 export function Chip({ label, selected, onPress, color }: { label: string; selected?: boolean; onPress: () => void; color?: string }) {
-  const c = color ?? C.accent;
+  const c = color ?? C.selected;
   return (
     <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: !!selected }}
       onPress={() => {
         Haptics.selectionAsync().catch(() => {});
         onPress();
       }}
       style={[styles.chip, selected && { backgroundColor: c, borderColor: c }]}>
-      <Text style={[styles.chipText, selected && { color: C.accentText }]}>{label}</Text>
+      <Text style={[styles.chipText, selected && { color: color ? C.accentText : C.selectedText }]}>{label}</Text>
     </Pressable>
   );
 }
 
 /** Large +/- stepper for sweaty hands (PRD 10.4). */
-export function Stepper({ value, onChange, step, min = 0, unit, format }: { value: number; onChange: (v: number) => void; step: number; min?: number; unit?: string; format?: (v: number) => string }) {
+export function Stepper({ value, onChange, step, min = 0, unit, format, big }: { value: number; onChange: (v: number) => void; step: number; min?: number; unit?: string; format?: (v: number) => string; big?: boolean }) {
   const fmt = format ?? ((v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(2).replace(/0$/, '')));
   return (
     <Row gap={S.xs}>
-      <Pressable style={styles.stepBtn} onPress={() => onChange(Math.max(min, Math.round((value - step) * 100) / 100))}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Decrease ${unit ?? ''}`} style={styles.stepBtn} onPress={() => onChange(Math.max(min, Math.round((value - step) * 100) / 100))}>
         <Text style={styles.stepTxt}>−</Text>
       </Pressable>
-      <NumInput value={value} onChange={onChange} format={fmt} unit={unit} />
-      <Pressable style={styles.stepBtn} onPress={() => onChange(Math.round((value + step) * 100) / 100)}>
+      <NumInput value={value} onChange={onChange} format={fmt} unit={unit} width={big ? 84 : 64} big={big} />
+      <Pressable accessibilityRole="button" accessibilityLabel={`Increase ${unit ?? ''}`} style={styles.stepBtn} onPress={() => onChange(Math.round((value + step) * 100) / 100)}>
         <Text style={styles.stepTxt}>+</Text>
       </Pressable>
     </Row>
   );
 }
 
-export function NumInput({ value, onChange, format, unit, width = 64 }: { value: number | null; onChange: (v: number) => void; format?: (v: number) => string; unit?: string; width?: number }) {
+export function NumInput({ value, onChange, format, unit, width = 64, big, placeholder }: { value: number | null; onChange: (v: number) => void; format?: (v: number) => string; unit?: string; width?: number; big?: boolean; placeholder?: string }) {
   const shown = value == null ? '' : format ? format(value) : String(value);
   const text = useRef(shown);
   const commit = () => {
@@ -126,7 +129,9 @@ export function NumInput({ value, onChange, format, unit, width = 64 }: { value:
         onEndEditing={commit}
         onBlur={Platform.OS === 'web' ? commit : undefined}
         onSubmitEditing={Platform.OS === 'web' ? commit : undefined}
-        style={[styles.input, { width }]}
+        placeholder={placeholder}
+        placeholderTextColor={C.dim}
+        style={[styles.input, { width }, big && { fontSize: 28, paddingVertical: 6 }]}
       />
       {unit ? <Text style={styles.unit}>{unit}</Text> : null}
     </View>
@@ -147,21 +152,22 @@ export function Pill({ text, color = C.muted }: { text: string; color?: string }
 
 const styles = StyleSheet.create({
   card: { backgroundColor: C.card, borderRadius: 14, padding: S.lg, gap: S.sm, borderWidth: 1, borderColor: C.border },
+  display: { color: C.text, fontSize: 56, fontWeight: '800', fontVariant: ['tabular-nums'], lineHeight: 62 },
   h1: { color: C.text, fontSize: 28, fontWeight: '800' },
   h2: { color: C.text, fontSize: 21, fontWeight: '700' },
   h3: { color: C.text, fontSize: 17, fontWeight: '700' },
   body: { color: C.text, fontSize: 16, lineHeight: 22 },
   small: { color: C.text, fontSize: 14, lineHeight: 19 },
   muted: { color: C.muted, fontSize: 14, lineHeight: 19 },
-  label: { color: C.dim, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6 },
+  label: { color: C.dim, fontSize: 13, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6 },
   btn: { borderRadius: 12, paddingVertical: 14, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center', minHeight: 50 },
   btnText: { fontSize: 16, fontWeight: '700' },
-  chip: { borderRadius: 20, borderWidth: 1, borderColor: C.border, paddingVertical: 8, paddingHorizontal: 14, minHeight: 40, justifyContent: 'center' },
+  chip: { borderRadius: 20, borderWidth: 1, borderColor: C.controlBorder, paddingVertical: 8, paddingHorizontal: 14, minHeight: 40, justifyContent: 'center' },
   chipText: { color: C.text, fontSize: 15, fontWeight: '600' },
-  stepBtn: { width: 48, height: 48, borderRadius: 10, backgroundColor: C.cardAlt, alignItems: 'center', justifyContent: 'center' },
+  stepBtn: { width: 52, height: 52, borderRadius: 10, backgroundColor: C.control, borderWidth: 1, borderColor: C.controlBorder, alignItems: 'center', justifyContent: 'center' },
   stepTxt: { color: C.text, fontSize: 24, fontWeight: '700' },
-  input: { color: C.text, fontSize: 20, fontWeight: '700', textAlign: 'center', backgroundColor: C.bg, borderRadius: 8, borderWidth: 1, borderColor: C.border, paddingVertical: 8 },
-  unit: { color: C.dim, fontSize: 11 },
+  input: { color: C.text, fontSize: 20, fontWeight: '700', textAlign: 'center', backgroundColor: C.bg, borderRadius: 8, borderWidth: 1, borderColor: C.controlBorder, paddingVertical: 8 },
+  unit: { color: C.muted, fontSize: 13 },
   pill: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 },
 });
 
@@ -170,5 +176,26 @@ export function ProgressBar({ progress, color = C.accent }: { progress: number; 
     <View style={{ height: 8, borderRadius: 4, backgroundColor: C.cardAlt, overflow: 'hidden' }}>
       <View style={{ width: `${Math.round(Math.max(0, Math.min(1, progress)) * 100)}%`, height: 8, backgroundColor: color }} />
     </View>
+  );
+}
+
+export function Loading() {
+  return (
+    <Screen>
+      <ActivityIndicator color={C.accent} style={{ marginTop: 40 }} />
+    </Screen>
+  );
+}
+
+export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  return (
+    <Screen>
+      <Card accent={C.red}>
+        <T k="h3">Something went wrong</T>
+        <T k="muted">Your data is safe on this phone. Try again, and if it keeps happening, export a backup from Coach.</T>
+        <T k="small" color={C.dim}>{message}</T>
+        {onRetry ? <Btn title="Try again" onPress={onRetry} /> : null}
+      </Card>
+    </Screen>
   );
 }

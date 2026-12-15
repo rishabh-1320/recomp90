@@ -517,3 +517,12 @@ export async function getParamsVersion(db: SQLiteDatabase, version: number): Pro
   const row = await db.getFirstAsync<{ data: string }>('SELECT data FROM param_versions WHERE version = ?', version);
   return row ? { ...DEFAULT_PARAMS, ...(JSON.parse(row.data) as TunableParams) } : null;
 }
+
+/** Undo for deleteSet: put the exact row back. */
+export async function restoreSet(db: SQLiteDatabase, r: SetRow): Promise<void> {
+  await db.runAsync(
+    `INSERT INTO set_logs (id, session_id, exercise_id, slot_exercise_id, ord, set_no, weight_kg, reps, rir, done, form_flag, pain_flag, swapped_from, warmup, logged_at, failure_test, predicted_reps)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    r.id, r.session_id, r.exercise_id, r.slot_exercise_id, r.ord, r.set_no, r.weight_kg, r.reps, r.rir, r.done, r.form_flag, r.pain_flag, r.swapped_from, r.warmup, r.logged_at, r.failure_test ?? 0, r.predicted_reps ?? null,
+  );
+}
