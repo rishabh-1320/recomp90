@@ -43,7 +43,7 @@ Cloud (needs a free Expo account):
 npx eas-cli@latest build -p android --profile preview
 ```
 
-Local (needs Android SDK + JDK 17):
+Local (needs Android SDK + JDK 21):
 
 ```bash
 npx expo prebuild -p android
