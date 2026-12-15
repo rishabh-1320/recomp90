@@ -19,7 +19,17 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.rishabh.recomp90",
-      "allowBackup": true
+      "allowBackup": true,
+      "permissions": [
+        "android.permission.health.READ_STEPS",
+        "android.permission.health.READ_SLEEP",
+        "android.permission.health.READ_RESTING_HEART_RATE",
+        "android.permission.health.READ_WEIGHT",
+        "android.permission.health.READ_EXERCISE",
+        "android.permission.health.READ_DISTANCE",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.SCHEDULE_EXACT_ALARM"
+      ]
     },
     "web": {
       "output": "single",
@@ -36,7 +46,29 @@
         }
       ],
       "expo-sqlite",
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 26
+          }
+        }
+      ],
+      "react-native-health-connect",
+      [
+        "expo-notifications",
+        {
+          "color": "#4ADE80"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Pick progress photos.",
+          "cameraPermission": "Take progress photos."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

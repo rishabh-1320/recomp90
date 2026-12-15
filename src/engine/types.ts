@@ -168,6 +168,8 @@ export interface ReadinessInputs {
   /** 0-3 per muscle */
   soreness?: Partial<Record<Muscle, number>>;
   restingHr?: number;
+  /** Daily steps (Health Connect). */
+  steps?: number;
 }
 
 export interface SetLog {
@@ -225,6 +227,8 @@ export interface DailyCheckIn {
   weightKg?: number;
   sleepHours?: number;
   restingHr?: number;
+  /** Daily steps (Health Connect). */
+  steps?: number;
   readiness?: Readiness;
   energy?: number;
   soreness?: Partial<Record<Muscle, number>>;
