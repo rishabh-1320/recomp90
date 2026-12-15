@@ -56,7 +56,7 @@ export default function RunLogScreen() {
         <T k="label">Legs</T>
         <Row>
           {(['fresh', 'ok', 'heavy'] as const).map((l) => (
-            <Chip key={l} label={l} selected={legs === l} onPress={() => setLegs(l)} />
+            <Chip key={l} label={l[0].toUpperCase() + l.slice(1)} selected={legs === l} onPress={() => setLegs(l)} />
           ))}
         </Row>
       </Card>
@@ -68,7 +68,7 @@ export default function RunLogScreen() {
             return (
               <Chip
                 key={s}
-                label={v ? `${s} ${v}/10` : s}
+                label={v ? `${s[0].toUpperCase() + s.slice(1)} ${v}/10` : s[0].toUpperCase() + s.slice(1)}
                 selected={v > 0}
                 color={v >= 3 ? C.red : C.yellow}
                 onPress={() => {

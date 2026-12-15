@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { getExercise, TEMPLATES } from '@/engine';
 import { useEngine } from '@/state/engine';
-import { Card, Pill, Row, Screen, T } from '@/ui/kit';
+import { Card, Loading, Pill, Row, Screen, T } from '@/ui/kit';
 import { C } from '@/ui/theme';
 import { dayLabel, prescriptionLine } from '@/ui/format';
 
@@ -16,7 +16,7 @@ export default function WeekScreen() {
       refresh();
     }, [refresh]),
   );
-  if (!output) return <Screen><T>Loading…</T></Screen>;
+  if (!output) return <Loading />;
   return (
     <Screen>
       <T k="h1">This week</T>

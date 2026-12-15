@@ -9,7 +9,7 @@ export { describePlates, platesPerSide } from './models/plates';
 export { e1rm, effectiveLoad } from './models/strength';
 export { missedGymOptions, eveningFallback } from './planner/reschedule';
 export { distanceWarning } from './planner/runs';
-export { mifflinBmr } from './models/energy';
+export { mifflinBmr, weightTrend, type TrendPoint } from './models/energy';
 export { bodyCompSignal } from './models/bodycomp';
 export * from './knowledge/meals';
 export { buildDayMeals, estimateIntake, intakeFromDailyAnswer, type DayMealPlan, type MealLog, type MealStatus, type PlannedMeal } from './planner/nutrition';

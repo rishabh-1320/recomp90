@@ -60,7 +60,12 @@ export function prescribe(
       loadKg: ex.startLoad,
       targetReps: slot.repMin + 1 <= slot.repMax ? slot.repMin + 1 : slot.repMin,
       repCap: slot.repMax,
-      note: `New lift. Start at ${fmtKg(ex.startLoad)} and work up to a set of ${slot.repMin + 2 <= slot.repMax ? slot.repMin + 2 : slot.repMax} at about 2 RIR. Log the weight you settle on.`,
+      note:
+        ex.loadType === 'bodyweight'
+          ? `New exercise. Do clean reps and stop about 2 short of failure. Log the reps you did.`
+          : ex.loadType === 'assisted'
+            ? `New lift. Start at ${fmtKg(ex.startLoad)} of assistance and adjust until a set of ${slot.repMin + 2 <= slot.repMax ? slot.repMin + 2 : slot.repMax} leaves about 2 in reserve. Log the setting you settle on.`
+            : `New lift. Start at ${fmtKg(ex.startLoad)} and work up to a set of ${slot.repMin + 2 <= slot.repMax ? slot.repMin + 2 : slot.repMax} at about 2 RIR. Log the weight you settle on.`,
       ruleId: 'assessment.findWorkingWeight',
       assessment: true,
     };

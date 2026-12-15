@@ -9,6 +9,7 @@ import { allMeasurements, saveMeasurement, today } from '@/data/repo';
 import { useEngine } from '@/state/engine';
 import { Btn, Card, NumInput, Row, Screen, T } from '@/ui/kit';
 import { C, S } from '@/ui/theme';
+import { dayMonth } from '@/ui/format';
 
 type NumKey = Exclude<keyof Measurement, 'date' | 'photos'>;
 
@@ -107,7 +108,7 @@ export default function MeasureScreen() {
       <T k="muted">Weekly: waist on Monday, fasted. Full set + photos every 2 weeks and in test weeks. Same light, same pose.</T>
 
       <Card>
-        <T k="label">Measurements · {date}</T>
+        <T k="label">Measurements · {dayMonth(date)}</T>
         {BODY.map(row)}
       </Card>
 
@@ -154,7 +155,7 @@ export default function MeasureScreen() {
               <Image source={{ uri: lastPhotos.photos![0] }} style={{ flex: 1, aspectRatio: 0.75, borderRadius: 8 }} />
             </Row>
           ) : null}
-          {firstPhotos && lastPhotos ? <T k="muted">{firstPhotos.date} vs {lastPhotos.date}</T> : null}
+          {firstPhotos && lastPhotos ? <T k="muted">{dayMonth(firstPhotos.date)} vs {dayMonth(lastPhotos.date)}</T> : null}
         </Card>
       ) : null}
 

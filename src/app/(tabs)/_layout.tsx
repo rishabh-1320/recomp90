@@ -22,7 +22,7 @@ export default function TabsLayout() {
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="settings">
         <NativeTabs.Trigger.Label>Coach</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon md="settings" />
+        <NativeTabs.Trigger.Icon md="fitness_center" />
       </NativeTabs.Trigger>
     </NativeTabs>
   );

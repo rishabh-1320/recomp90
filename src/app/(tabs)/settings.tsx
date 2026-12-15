@@ -9,7 +9,8 @@ import { addDays, defaultProfile, dietBreakDue, dislikedExercises, getExercise, 
 import { addWaterEvent, getParams, getParamsVersion, getProfile, listParamVersions, recentDecisions, saveParams, saveProfile, today } from '@/data/repo';
 import { exportAll, importAll, validateBackup } from '@/data/backup';
 import { useEngine } from '@/state/engine';
-import { Btn, Card, Chip, Pill, Row, Screen, Stepper, T } from '@/ui/kit';
+import { Btn, Card, Chip, Loading, Pill, Row, Screen, Stepper, T } from '@/ui/kit';
+import { dayMonth } from '@/ui/format';
 import { C } from '@/ui/theme';
 
 export default function SettingsScreen() {
@@ -33,7 +34,7 @@ export default function SettingsScreen() {
     }, [load]),
   );
 
-  if (!profile || !params) return <Screen><T>Loading…</T></Screen>;
+  if (!profile || !params) return <Loading />;
 
   const updateProfile = async (p: Partial<Profile>) => {
     const next = { ...profile, ...p };
@@ -69,7 +70,7 @@ export default function SettingsScreen() {
     try {
       const parsed = JSON.parse(await new File(res.assets[0].uri).text());
       if (!validateBackup(parsed)) throw new Error('Not a Recomp90 backup file.');
-      Alert.alert('Replace all data?', `This replaces everything on this phone with the backup from ${parsed.exportedAt.slice(0, 10)}.`, [
+      Alert.alert('Replace all data?', `This replaces everything on this phone with the backup from ${dayMonth(parsed.exportedAt.slice(0, 10))}.`, [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Replace',
@@ -116,7 +117,7 @@ export default function SettingsScreen() {
           <T k="muted">
             Swapped {d.count} times in 8 weeks, usually to {getExercise(d.mostUsedSwap).name}.
           </T>
-          <Btn small title={`Always use ${getExercise(d.mostUsedSwap).name}`} onPress={() => updateProfile({ exerciseSwaps: { ...(profile.exerciseSwaps ?? {}), [d.exerciseId]: { exerciseId: d.mostUsedSwap } } })} />
+          <Btn small kind="secondary" title={`Always use ${getExercise(d.mostUsedSwap).name}`} onPress={() => updateProfile({ exerciseSwaps: { ...(profile.exerciseSwaps ?? {}), [d.exerciseId]: { exerciseId: d.mostUsedSwap } } })} />
         </Card>
       ))}
 
@@ -127,7 +128,7 @@ export default function SettingsScreen() {
             <Row key={from} style={{ justifyContent: 'space-between', alignItems: 'center' }}>
               <T k="small" style={{ flex: 1 }}>
                 {getExercise(from).name} → {getExercise(v.exerciseId).name}
-                {v.until ? ` (until ${v.until})` : ' (permanent)'}
+                {v.until ? ` (until ${dayMonth(v.until)})` : ' (permanent)'}
               </T>
               <Btn small kind="ghost" title="Undo" onPress={() => {
                 const next = { ...(profile.exerciseSwaps ?? {}) };
@@ -155,7 +156,7 @@ export default function SettingsScreen() {
         <T k="label">Diet break</T>
         <T k="muted">
           {onBreak
-            ? `Eating at maintenance until ${profile.maintenanceUntil}. Training stays the same.`
+            ? `Eating at maintenance until ${dayMonth(profile.maintenanceUntil!)}. Training stays the same.`
             : breakDue
               ? '12+ weeks in a deficit. Two weeks at maintenance restores energy and training quality.'
               : 'Two weeks at maintenance after long dieting stretches. Optional any time.'}
@@ -179,15 +180,15 @@ export default function SettingsScreen() {
         <Stepper value={profile.proteinTargetG} step={5} onChange={(v) => updateProfile({ proteinTargetG: v })} unit="g/day" />
         <T k="small">Target loss rate (% body weight / week)</T>
         <Stepper value={Math.round(profile.lossRatePerWeek * 1000) / 10} step={0.1} min={0} onChange={(v) => updateProfile({ lossRatePerWeek: Math.min(1, v) / 100 })} unit="%" />
-        <T k="muted">Program started {profile.programStart}. Week 1 is the assessment week.</T>
+        <T k="muted">Program started {dayMonth(profile.programStart)}. Week 1 is the assessment week.</T>
         <Btn
           small
-          kind="ghost"
+          kind="danger"
           title="Restart program from today"
           onPress={() =>
             Alert.alert('Restart program?', 'Week 1 assessment starts again today. Your logs are kept.', [
               { text: 'Cancel', style: 'cancel' },
-              { text: 'Restart', onPress: () => updateProfile({ programStart: today() }) },
+              { text: 'Restart', style: 'destructive', onPress: () => updateProfile({ programStart: today() }) },
             ])
           }
         />
@@ -207,7 +208,7 @@ export default function SettingsScreen() {
         <T k="label">Logging mode</T>
         <Row>
           {(['full', 'standard', 'minimum'] as const).map((m) => (
-            <Chip key={m} label={m} selected={profile.loggingMode === m} onPress={() => updateProfile({ loggingMode: m })} />
+            <Chip key={m} label={m[0].toUpperCase() + m.slice(1)} selected={profile.loggingMode === m} onPress={() => updateProfile({ loggingMode: m })} />
           ))}
         </Row>
         <T k="muted">Minimum: weight, sets and runs only. Changes get smaller and slower.</T>
@@ -225,7 +226,7 @@ export default function SettingsScreen() {
         {versions.slice(0, 6).map((v) => (
           <Row key={v.version} style={{ justifyContent: 'space-between', alignItems: 'center' }}>
             <T k="muted" style={{ flex: 1 }} numberOfLines={2}>
-              v{v.version} · {v.created_at.slice(0, 10)} · {v.reason}
+              v{v.version} · {dayMonth(v.created_at.slice(0, 10))} · {v.reason}
             </T>
             {v.version !== params.version ? <Btn small kind="ghost" title="Restore" onPress={() => rollback(v.version)} /> : <Pill text="current" color={C.accent} />}
           </Row>
@@ -245,7 +246,7 @@ export default function SettingsScreen() {
         <T k="label">Backup</T>
         <T k="muted">Everything lives on this phone. Set a weekly auto-backup folder under Reminders, backup & Health, or export by hand.</T>
         <Row>
-          <Btn style={{ flex: 1 }} title="Export data (JSON)" onPress={doExport} />
+          <Btn style={{ flex: 1 }} kind="secondary" title="Export data (JSON)" onPress={doExport} />
           <Btn style={{ flex: 1 }} kind="secondary" title="Import backup" onPress={doImport} />
         </Row>
       </Card>
@@ -255,7 +256,7 @@ export default function SettingsScreen() {
         {log.length === 0 ? <T k="muted">None yet.</T> : null}
         {log.map((d, i) => (
           <T key={i} k="muted">
-            {d.date} · {d.explanation}
+            {dayMonth(d.date)} · {d.explanation}
           </T>
         ))}
       </Card>

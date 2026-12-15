@@ -134,7 +134,7 @@ export default function TodayScreen() {
         </Row>
         <Row>
           {(['green', 'yellow', 'red'] as const).map((r) => (
-            <Chip key={r} label={r[0].toUpperCase() + r.slice(1)} selected={rating === r} color={readinessColor[r]} onPress={() => quickRate(r)} />
+            <Chip key={r} label={{ green: 'Good', yellow: 'So-so', red: 'Rough' }[r]} selected={rating === r} color={readinessColor[r]} onPress={() => quickRate(r)} />
           ))}
         </Row>
         {rd?.reasons.length ? <T k="muted">{rd.reasons.join(' ')}</T> : null}

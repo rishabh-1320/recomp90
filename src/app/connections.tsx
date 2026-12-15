@@ -2,15 +2,22 @@ import { useCallback, useState } from 'react';
 import { Alert, Platform } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { getFlag, setKv } from '@/data/repo';
+import { getFlag, setFlag, setKv } from '@/data/repo';
 import { applyReminders, DEFAULT_REMINDERS, loadReminders, type Reminder } from '@/integrations/reminders';
 import { backupAgeDays, backupNow, chooseBackupFolder } from '@/integrations/autobackup';
 import { connectHealth, healthStatus, openHealthSettings, syncHealth, type HcStatus } from '@/integrations/health';
 import { useEngine } from '@/state/engine';
+import { toLocalISO } from '@/engine';
+import { dayMonth } from '@/ui/format';
 import { Btn, Card, Chip, Row, Screen, Stepper, T } from '@/ui/kit';
 import { C } from '@/ui/theme';
 
 const pad = (n: number) => String(n).padStart(2, '0');
+
+function syncLabel(iso: string): string {
+  const d = new Date(iso);
+  return `${dayMonth(toLocalISO(d))}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
 
 export default function ConnectionsScreen() {
   const db = useSQLiteContext();
@@ -23,9 +30,11 @@ export default function ConnectionsScreen() {
   const [hcOn, setHcOn] = useState(false);
   const [lastSync, setLastSync] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [remOn, setRemOn] = useState(false);
 
   const load = useCallback(async () => {
     setReminders(await loadReminders(db));
+    setRemOn(!!(await getFlag(db, 'remindersOn')));
     setBackupDir(await getFlag(db, 'backupDir'));
     setAge(await backupAgeDays(db));
     setHc(await healthStatus());
@@ -39,11 +48,26 @@ export default function ConnectionsScreen() {
     }, [load]),
   );
 
-  const saveReminders = async (next: Reminder[]) => {
+  const saveReminders = async (next: Reminder[], on = remOn) => {
     setReminders(next);
     await setKv(db, 'reminders', next);
+    if (!on) return;
     const res = await applyReminders(next);
     if (!res.ok && res.reason) Alert.alert('Reminders', res.reason);
+  };
+
+  const setMaster = async (on: boolean) => {
+    if (on) {
+      const res = await applyReminders(reminders);
+      if (!res.ok) {
+        if (res.reason) Alert.alert('Reminders', res.reason);
+        return;
+      }
+    } else {
+      await applyReminders(reminders.map((r) => ({ ...r, enabled: false })));
+    }
+    await setFlag(db, 'remindersOn', on ? '1' : null);
+    setRemOn(on);
   };
 
   const patch = (id: string, p: Partial<Reminder>) => saveReminders(reminders.map((r) => (r.id === id ? { ...r, ...p } : r)));
@@ -64,13 +88,17 @@ export default function ConnectionsScreen() {
     <Screen edges={['bottom']}>
       <Card>
         <T k="label">Reminders</T>
-        <T k="muted">Daily nudges from your plan. Tap a time to change it.</T>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <T k="small">{remOn ? 'Reminders are on.' : 'Reminders are off.'}</T>
+          <Btn small kind={remOn ? 'ghost' : 'primary'} title={remOn ? 'Turn all off' : 'Turn on reminders'} onPress={() => setMaster(!remOn)} />
+        </Row>
+        <T k="muted">Daily nudges from your plan. Tick the ones you want. Tap a time to change it.</T>
         {reminders.map((r) => (
-          <Row key={r.id} style={{ alignItems: 'center', justifyContent: 'space-between' }}>
-            <Chip label={r.enabled ? 'On' : 'Off'} selected={r.enabled} onPress={() => patch(r.id, { enabled: !r.enabled })} />
+          <Row key={r.id} style={{ alignItems: 'center', justifyContent: 'space-between', opacity: remOn ? 1 : 0.6 }}>
+            <Chip label={r.enabled ? '✓' : '–'} selected={r.enabled} onPress={() => patch(r.id, { enabled: !r.enabled })} />
             <T style={{ flex: 1 }} numberOfLines={1}>
               {r.title}
-              {r.weekday != null ? ' (Mon)' : ''}
+              {r.weekday != null ? ' · Mondays' : ''}
             </T>
             <Btn small kind="ghost" title={`${pad(r.hour)}:${pad(r.minute)}`} onPress={() => setEditing(editing === r.id ? null : r.id)} />
           </Row>
@@ -89,10 +117,7 @@ export default function ConnectionsScreen() {
             );
           })()
         ) : null}
-        <Row>
-          <Btn small title="Turn on reminders" onPress={() => saveReminders(reminders)} />
-          <Btn small kind="ghost" title="Reset times" onPress={() => saveReminders(DEFAULT_REMINDERS)} />
-        </Row>
+        <Btn small kind="ghost" title="Reset to plan times" onPress={() => saveReminders(DEFAULT_REMINDERS)} />
       </Card>
 
       <Card>
@@ -105,7 +130,7 @@ export default function ConnectionsScreen() {
               : 'Pick a folder (Downloads, or a Google Drive synced folder). A backup is written there every week.'}
         </T>
         <Row>
-          <Btn small disabled={busy} title={backupDir ? 'Change folder' : 'Pick backup folder'} onPress={() => run(async () => void (await chooseBackupFolder(db)))} />
+          <Btn small disabled={busy} kind={backupDir ? 'ghost' : 'secondary'} title={backupDir ? 'Change folder' : 'Pick backup folder'} onPress={() => run(async () => void (await chooseBackupFolder(db)))} />
           {backupDir ? <Btn small disabled={busy} kind="secondary" title="Back up now" onPress={() => run(async () => Alert.alert('Backed up', await backupNow(db)))} /> : null}
         </Row>
       </Card>
@@ -119,12 +144,13 @@ export default function ConnectionsScreen() {
           <>
             <T k="muted">
               Reads steps, sleep, resting heart rate, scale weight and runs. What you type by hand always wins.
-              {lastSync ? ` Last sync ${lastSync.slice(0, 16).replace('T', ' ')}.` : ''}
+              {lastSync ? ` Last sync ${syncLabel(lastSync)}.` : ''}
             </T>
             <Row style={{ flexWrap: 'wrap' }}>
               <Btn
                 small
                 disabled={busy}
+                kind={hcOn ? 'ghost' : 'secondary'}
                 title={hcOn ? 'Re-check permissions' : 'Connect'}
                 onPress={() =>
                   run(async () => {

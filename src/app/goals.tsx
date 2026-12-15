@@ -5,7 +5,8 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { addDays, adjustGoal, evaluateGoal, personalGoal, type Goal } from '@/engine';
 import { getGoalCycle, recentDecisions, saveGoalCycle, type GoalCycleRecord } from '@/data/repo';
 import { useEngine } from '@/state/engine';
-import { Btn, Card, Chip, ProgressBar, Row, Screen, T } from '@/ui/kit';
+import { Btn, Card, Chip, Loading, ProgressBar, Row, Screen, T } from '@/ui/kit';
+import { dayMonth } from '@/ui/format';
 import { C, S } from '@/ui/theme';
 
 export default function GoalsScreen() {
@@ -39,7 +40,7 @@ export default function GoalsScreen() {
     }, [load]),
   );
 
-  if (!input || !output || !cyc) return <Screen><T>Loading…</T></Screen>;
+  if (!input || !output || !cyc) return <Loading />;
 
   const accept = async () => {
     const goals = [...(draft ?? []), ...(personal.trim() ? [personalGoal(personal.trim())] : [])];
@@ -68,7 +69,7 @@ export default function GoalsScreen() {
   return (
     <Screen edges={['bottom']}>
       <T k="muted">
-        Cycle {cyc.index + 1}: {cyc.start} to {cyc.end}. Goals are sized to be about 70% likely.
+        Cycle {cyc.index + 1}: {dayMonth(cyc.start)} to {dayMonth(cyc.end)}. Goals are sized to be about 70% likely.
       </T>
 
       {showReview ? (
