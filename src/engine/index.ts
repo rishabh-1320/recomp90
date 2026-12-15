@@ -11,3 +11,6 @@ export { missedGymOptions, eveningFallback } from './planner/reschedule';
 export { distanceWarning } from './planner/runs';
 export { mifflinBmr } from './models/energy';
 export { bodyCompSignal } from './models/bodycomp';
+export * from './knowledge/meals';
+export { buildDayMeals, estimateIntake, intakeFromDailyAnswer, type DayMealPlan, type MealLog, type MealStatus, type PlannedMeal } from './planner/nutrition';
+export type { NutritionReview } from './models/review';

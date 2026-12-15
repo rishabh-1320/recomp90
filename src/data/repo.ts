@@ -19,6 +19,13 @@ import {
   type Decision,
   type DayOverride,
   ENGINE_VERSION,
+  buildDayMeals,
+  estimateIntake,
+  intakeFromDailyAnswer,
+  type DietMode,
+  type MealLog,
+  type MealSlot,
+  type MealStatus,
 } from '@/engine';
 
 export type Variant = 'live' | 'after';
@@ -345,6 +352,95 @@ export async function allWaterEvents(db: SQLiteDatabase): Promise<WaterEvent[]> 
   return db.getAllAsync<WaterEvent>('SELECT date, kind FROM water_events ORDER BY date');
 }
 
+// ---------- nutrition ----------
+
+export interface DayNutrition {
+  mode?: DietMode;
+  dinnerOut?: boolean;
+  choices?: Partial<Record<MealSlot, string>>;
+  creatine?: boolean;
+  waterL?: number;
+  fibreOk?: boolean;
+  /** Minimum logging mode: one answer for the day. */
+  answer?: 'yes' | 'mostly' | 'no';
+}
+
+export async function getDayNutrition(db: SQLiteDatabase, date: ISODate): Promise<DayNutrition> {
+  const r = await db.getFirstAsync<{ data: string }>('SELECT data FROM day_nutrition WHERE date = ?', date);
+  return r ? JSON.parse(r.data) : {};
+}
+
+export async function saveDayNutrition(db: SQLiteDatabase, date: ISODate, patch: DayNutrition): Promise<DayNutrition> {
+  const next = { ...(await getDayNutrition(db, date)), ...patch };
+  await db.runAsync('INSERT OR REPLACE INTO day_nutrition (date, data) VALUES (?, ?)', date, JSON.stringify(next));
+  return next;
+}
+
+interface MealRow {
+  id: number;
+  date: string;
+  slot: string;
+  item_id: string | null;
+  status: MealStatus;
+  kcal: number | null;
+  protein: number | null;
+}
+
+const toLog = (r: MealRow): MealLog & { id: number } => ({
+  id: r.id,
+  date: r.date,
+  slot: r.slot as MealLog['slot'],
+  itemId: r.item_id,
+  status: r.status,
+  kcal: r.kcal ?? undefined,
+  protein: r.protein ?? undefined,
+});
+
+export async function getMealLogs(db: SQLiteDatabase, date: ISODate): Promise<(MealLog & { id: number })[]> {
+  return (await db.getAllAsync<MealRow>('SELECT * FROM meal_logs WHERE date = ? ORDER BY id', date)).map(toLog);
+}
+
+/** One log per main slot (replaces any earlier status for that slot). kcal overrides item value (e.g. dinner-out lunch trim). */
+export async function setMealStatus(db: SQLiteDatabase, date: ISODate, slot: MealSlot | 'addon', itemId: string, status: MealStatus | null, kcal?: number): Promise<void> {
+  await db.runAsync('DELETE FROM meal_logs WHERE date = ? AND slot = ?', date, slot);
+  if (status) await db.runAsync('INSERT INTO meal_logs (date, slot, item_id, status, kcal) VALUES (?, ?, ?, ?, ?)', date, slot, itemId, status, kcal ?? null);
+}
+
+export async function addExtra(db: SQLiteDatabase, date: ISODate, itemId: string | null, kcal?: number, protein?: number): Promise<void> {
+  await db.runAsync("INSERT INTO meal_logs (date, slot, item_id, status, kcal, protein) VALUES (?, 'extra', ?, 'planned', ?, ?)", date, itemId, kcal ?? null, protein ?? null);
+}
+
+export async function deleteMealLog(db: SQLiteDatabase, id: number): Promise<void> {
+  await db.runAsync('DELETE FROM meal_logs WHERE id = ?', id);
+}
+
+/** Fold meal logs into each day's check-in so the energy model and adherence rules can use them. */
+async function mergeIntake(db: SQLiteDatabase, checkIns: DailyCheckIn[], profile: Profile): Promise<DailyCheckIn[]> {
+  const rows = await db.getAllAsync<MealRow>('SELECT * FROM meal_logs ORDER BY date, id');
+  const days = await db.getAllAsync<{ date: string; data: string }>('SELECT date, data FROM day_nutrition');
+  const byDate = new Map<string, MealLog[]>();
+  for (const r of rows) byDate.set(r.date, [...(byDate.get(r.date) ?? []), toLog(r)]);
+  const answers = new Map(days.map((d) => [d.date, JSON.parse(d.data) as DayNutrition]));
+  const out = new Map(checkIns.map((c) => [c.date, { ...c }]));
+  const dates = new Set([...byDate.keys(), ...[...answers.entries()].filter(([, v]) => v.answer).map(([k]) => k)]);
+  for (const date of dates) {
+    const logs = byDate.get(date) ?? [];
+    let est = logs.length ? estimateIntake(logs) : null;
+    const dn = answers.get(date);
+    if ((!est || !est.complete) && dn?.answer) {
+      const plan = buildDayMeals({ date, mode: dn.mode ?? profile.dietMode ?? 'eggetarian', targetKcal: 0, proteinTarget: profile.proteinTargetG, runDay: false, dinnerOut: !!dn.dinnerOut, week1Ramp: false, programWeek: 99, choices: dn.choices });
+      est = intakeFromDailyAnswer(dn.answer, plan) ?? est;
+    }
+    if (!est) continue;
+    const c = out.get(date) ?? { date };
+    if (est.complete) c.intakeKcal = est.kcal;
+    c.proteinG = est.protein;
+    if (est.adherence != null) c.mealAdherence = est.adherence;
+    out.set(date, c);
+  }
+  return [...out.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
 // ---------- decisions ----------
 
 export async function recordDecisions(db: SQLiteDatabase, decisions: Decision[], paramVersion: number): Promise<void> {
@@ -379,5 +475,6 @@ export async function loadEngineInput(db: SQLiteDatabase, date: ISODate = today(
     allWaterEvents(db),
     getOverrides(db),
   ]);
-  return { today: date, profile, params, sessions, runs, checkIns, measurements, waterEvents, dayOverrides };
+  const merged = await mergeIntake(db, checkIns, profile);
+  return { today: date, profile, params, sessions, runs, checkIns: merged, measurements, waterEvents, dayOverrides };
 }

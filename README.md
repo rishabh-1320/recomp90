@@ -21,9 +21,16 @@ Personal Android training coach. On-device only: no login, no server, no backend
 
 Double progression (+2.5 kg upper / +5 kg lower), micro-progression when a jump is > 7.5% of the load, e1RM re-basing capped at +10%, back-off after failed sets, RIR bias correction, readiness score (Green/Yellow/Red adjustments), sleep-debt cap, program-week drift (needs 2+ gym sessions), 4+1 blocks with planned and early deloads, gap step-backs, session time budget with priority fill order, adaptive TDEE with 3-week baseline and water-event freeze, body-composition signal, 10% run progression with pain and missed-long-run rules.
 
+## Phase 2 (nutrition)
+
+- Food tab: 4 diet modes (Eggetarian, Strictly veg, Whole foods, Eating out), 6 meals on the 8 AM gym clock, 1-tap protein swaps filtered by mode, Ate / Half / Skipped logging, extras quick-add, dinner-out lunch trim and restaurant picks, run-day +250 kcal carbs, roti adjustment to the engine's target, Week 1 protein ramp, creatine / water / fibre habits, minimum-mode daily answer.
+- Plan-relative intake feeds the adaptive TDEE model; meal adherence gates calorie cuts.
+- 4-week body composition review (weight, waist, strength) adjusts calories ±150 kcal.
+- Run log warns when weekly distance jumps more than 10%.
+
 ## Not built yet
 
-Phase 2: Indian meal planner with 4 diet modes and swaps, fibre/creatine/water toggles, calorie feedback loop UI. Phase 3: bi-weekly goals, plateau breaker prompts, Health Connect, weekly auto-backup to a folder, notifications.
+Phase 3: bi-weekly goals, plateau breaker prompts, Health Connect, weekly auto-backup to a folder, notifications.
 
 ## Develop
 

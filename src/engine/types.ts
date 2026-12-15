@@ -130,6 +130,10 @@ export interface Profile {
   runDayCarbBumpKcal: number;
   activityFactor: number;
   loggingMode: 'full' | 'standard' | 'minimum';
+  /** Default diet mode for new days. */
+  dietMode?: 'eggetarian' | 'veg' | 'wholeFood' | 'eatingOut';
+  /** PRD 8.4: ramp protein to ~120 g in Week 1. */
+  week1ProteinRamp?: boolean;
 }
 
 /** Self-tuned or user-set values. Versioned by the app. */

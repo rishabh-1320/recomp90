@@ -5,7 +5,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
-import type { Profile, TunableParams } from '@/engine';
+import { DIET_MODE_LABEL, type DietMode, type Profile, type TunableParams } from '@/engine';
 import { addWaterEvent, getParams, getProfile, listParamVersions, recentDecisions, saveParams, saveProfile, today } from '@/data/repo';
 import { exportAll, importAll, validateBackup } from '@/data/backup';
 import { useEngine } from '@/state/engine';
@@ -115,6 +115,16 @@ export default function SettingsScreen() {
             ])
           }
         />
+      </Card>
+
+      <Card>
+        <T k="label">Default diet mode</T>
+        <Row style={{ flexWrap: 'wrap' }}>
+          {(Object.keys(DIET_MODE_LABEL) as DietMode[]).map((m) => (
+            <Chip key={m} label={DIET_MODE_LABEL[m]} selected={(profile.dietMode ?? 'eggetarian') === m} onPress={() => updateProfile({ dietMode: m })} />
+          ))}
+        </Row>
+        <Chip label="Week 1 protein ramp (120 g)" selected={!!profile.week1ProteinRamp} onPress={() => updateProfile({ week1ProteinRamp: !profile.week1ProteinRamp })} />
       </Card>
 
       <Card>

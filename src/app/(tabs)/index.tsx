@@ -167,6 +167,7 @@ export default function TodayScreen() {
           <T k="h3">{day.proteinTarget} g protein</T>
         </Row>
         <T k="muted">{output.energy.explanation}</T>
+        <Btn small kind="ghost" title="Open meal plan" onPress={() => router.push('/food')} />
       </Card>
 
       <Btn kind="ghost" title="Missed a session? Adjust the week" onPress={() => router.push('/reschedule')} />

@@ -37,6 +37,8 @@ export function defaultProfile(programStart: string): Profile {
     runDayCarbBumpKcal: 250,
     activityFactor: 1.4,
     loggingMode: 'standard',
+    dietMode: 'eggetarian',
+    week1ProteinRamp: false,
   };
 }
 

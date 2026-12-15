@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import type { RunLog, RunType } from '@/engine';
+import { addDays, distanceWarning, weekStart, type RunLog, type RunType } from '@/engine';
 import { saveRun, today } from '@/data/repo';
 import { useEngine } from '@/state/engine';
 import { Btn, Card, Chip, Row, Screen, Stepper, T } from '@/ui/kit';
@@ -10,7 +10,7 @@ import { C } from '@/ui/theme';
 export default function RunLogScreen() {
   const p = useLocalSearchParams<{ date?: string; type?: RunType; km?: string }>();
   const db = useSQLiteContext();
-  const { refresh } = useEngine();
+  const { refresh, input } = useEngine();
   const [runType, setRunType] = useState<RunType>(p.type ?? 'easy');
   const [km, setKm] = useState(Number(p.km ?? 3));
   const [min, setMin] = useState(Math.round(Number(p.km ?? 3) * 7.5));
@@ -26,6 +26,10 @@ export default function RunLogScreen() {
   };
 
   const pace = km > 0 ? min / km : 0;
+  const d = p.date ?? today();
+  const mon = weekStart(d);
+  const sumWeek = (from: string) => (input?.runs ?? []).filter((r) => r.date >= from && r.date <= addDays(from, 6)).reduce((a, r) => a + r.distanceKm, 0);
+  const warning = distanceWarning(sumWeek(addDays(mon, -7)), sumWeek(mon) + km);
   return (
     <Screen edges={['bottom']}>
       <Card>
@@ -40,6 +44,7 @@ export default function RunLogScreen() {
         <Stepper value={min} step={1} onChange={setMin} unit="min" />
         <T k="muted">Pace {Math.floor(pace)}:{String(Math.round((pace % 1) * 60)).padStart(2, '0')} /km</T>
         <Chip label="Used walk breaks" selected={walk} onPress={() => setWalk(!walk)} />
+        {warning ? <T k="small" color={C.yellow}>{warning}</T> : null}
       </Card>
       <Card>
         <T k="label">Effort (1–10)</T>

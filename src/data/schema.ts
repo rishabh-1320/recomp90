@@ -82,6 +82,22 @@ const MIGRATIONS: string[] = [
     reason TEXT
   );
   `,
+  `
+  CREATE TABLE IF NOT EXISTS meal_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    date TEXT NOT NULL,
+    slot TEXT NOT NULL,                -- meal slot, 'extra' or 'addon'
+    item_id TEXT,
+    status TEXT NOT NULL,              -- planned | partial | skipped
+    kcal REAL,
+    protein REAL
+  );
+  CREATE INDEX IF NOT EXISTS idx_meal_logs_date ON meal_logs(date);
+  CREATE TABLE IF NOT EXISTS day_nutrition (
+    date TEXT PRIMARY KEY NOT NULL,
+    data TEXT NOT NULL                 -- mode, dinnerOut, choices, creatine, waterL, fibreOk, answer
+  );
+  `,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<void> {
