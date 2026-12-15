@@ -257,17 +257,22 @@ export async function maybeAutoBackup(db: SQLiteDatabase): Promise<void> {
 }
 
 // Background task: Android runs it every few hours when the phone is idle. Must be defined at module top level.
+// Wrapped so a native problem here can never stop the app from opening.
 if (Platform.OS !== 'web') {
-  TaskManager.defineTask(TASK, async () => {
-    try {
-      const db = await SQLite.openDatabaseAsync('recomp90.db');
-      await migrate(db);
-      await maybeAutoBackup(db);
-      return BackgroundTask.BackgroundTaskResult.Success;
-    } catch {
-      return BackgroundTask.BackgroundTaskResult.Failed;
-    }
-  });
+  try {
+    TaskManager.defineTask(TASK, async () => {
+      try {
+        const db = await SQLite.openDatabaseAsync('recomp90.db');
+        await migrate(db);
+        await maybeAutoBackup(db);
+        return BackgroundTask.BackgroundTaskResult.Success;
+      } catch {
+        return BackgroundTask.BackgroundTaskResult.Failed;
+      }
+    });
+  } catch {
+    // Scheduled backups then fall back to the on-open catch-up.
+  }
 }
 
 export async function backupAgeDays(db: SQLiteDatabase): Promise<number | null> {
