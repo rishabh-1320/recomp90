@@ -4,6 +4,9 @@ on:
     branches: ['claude/**']
     paths: ['ci/emulator-tags.txt', 'ci/emulator-smoke.sh', '.github/workflows/emulator.yml']
   workflow_dispatch:
+permissions:
+  contents: write
+
 jobs:
   smoke:
     runs-on: ubuntu-latest
@@ -27,3 +30,11 @@ jobs:
         with:
           name: emulator-out
           path: out/
+      - name: Publish results (prerelease, never latest)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out && tar czf ../emulator-out.tgz . && cd ..
+          gh release create "emu-${{ github.run_number }}" emulator-out.tgz out/*.png out/*-logcat.txt out/*-pid.txt out/*install*.txt \
+            --target "${{ github.sha }}" --title "Emulator smoke ${{ github.run_number }}" --notes "Emulator cold-start logs" --prerelease --latest=false
