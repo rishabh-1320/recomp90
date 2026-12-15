@@ -134,6 +134,12 @@ export interface Profile {
   dietMode?: 'eggetarian' | 'veg' | 'wholeFood' | 'eatingOut';
   /** PRD 8.4: ramp protein to ~120 g in Week 1. */
   week1ProteinRamp?: boolean;
+  /** Standing swaps: slot exercise id -> replacement (optionally until a date). */
+  exerciseSwaps?: Record<string, { exerciseId: string; until?: ISODate }>;
+  /** Exercises with a 1-second pause added (plateau breaker). */
+  pausedReps?: Record<string, ISODate>;
+  /** Diet break: eat at maintenance until this date. */
+  maintenanceUntil?: ISODate;
 }
 
 /** Self-tuned or user-set values. Versioned by the app. */
@@ -176,6 +182,9 @@ export interface SetLog {
   swappedFrom?: string;
   /** Warm-up sets do not count. */
   warmup?: boolean;
+  /** RIR calibration: set taken to true failure, with the reps predicted beforehand. */
+  failureTest?: boolean;
+  predictedReps?: number;
 }
 
 export type SessionMode = 'standard' | 'express' | 'evening' | 'travel' | 'deload' | 'technique';

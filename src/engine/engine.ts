@@ -23,6 +23,8 @@ import { estimateEnergy, type EnergyEstimate } from './models/energy';
 import { liftHistory, liftStatus, type LiftStatus } from './models/strength';
 import { musclesOf, hardSetsByMuscle } from './models/volume';
 import { nutritionReview, type NutritionReview } from './models/review';
+import { coachingDecisions, plateauOffers, type PlateauOffer } from './models/coaching';
+import { cycleOf, proposeGoals, type Goal } from './models/goals';
 
 export const ENGINE_VERSION = '0.1.0';
 
@@ -46,6 +48,10 @@ export interface EngineOutput {
   load: LoadState;
   energy: EnergyEstimate;
   review: NutritionReview;
+  testWeek: boolean;
+  maintenance: boolean;
+  plateaus: PlateauOffer[];
+  goalCycle: { index: number; start: ISODate; end: ISODate; proposed: Goal[] };
   readinessToday: ReadinessResult | null;
   week: PlannedDay[];
   lifts: LiftSummary[];
@@ -127,6 +133,7 @@ export function liftSummaries(input: EngineInput): LiftSummary[] {
 }
 
 interface Context {
+  testWeek: boolean;
   pw: number;
   block: number;
   blockWeek: number;
@@ -143,6 +150,7 @@ function context(input: EngineInput): Context {
   const lifts = liftSummaries(input);
   const early = pos.isDeload ? null : earlyDeload(input, load, lifts);
   return {
+    testWeek: pos.isDeload && pos.block % 3 === 0,
     pw,
     block: pos.block,
     blockWeek: pos.blockWeek,
@@ -157,7 +165,9 @@ function context(input: EngineInput): Context {
 export function planSession(input: EngineInput, req: SessionRequest, ctx = context(input)): PlannedSession {
   const r = req.date === input.today ? readinessFor(input, req.readiness, req.templateId, ctx.load) : null;
   const readiness: Readiness = r?.color ?? 'green';
-  return buildSession({
+  const standing: Record<string, string> = {};
+  for (const [slot, sw] of Object.entries(input.profile.exerciseSwaps ?? {})) if (!sw.until || sw.until >= req.date) standing[slot] = sw.exerciseId;
+  const session = buildSession({
     date: req.date,
     templateId: req.templateId,
     mode: req.mode ?? 'standard',
@@ -172,8 +182,16 @@ export function planSession(input: EngineInput, req: SessionRequest, ctx = conte
     deload: ctx.deload,
     deloadReason: ctx.deloadReason ?? undefined,
     sleepDebt: sleepDebt(input.checkIns, input.today),
-    swaps: req.swaps,
+    swaps: { ...standing, ...req.swaps },
   });
+  for (const e of session.exercises) {
+    if (input.profile.pausedReps?.[e.exerciseId]) e.note += ' Plateau breaker: add a 1-second pause at the stretch on every rep.';
+    if (standing[e.slotExerciseId] === e.exerciseId) e.note += ' (Standing swap.)';
+  }
+  if (ctx.testWeek) {
+    session.decisions.push({ ruleId: 'assessment.testWeek', tier: 4, date: req.date, explanation: 'Test week: light sessions plus benchmarks (max push-ups, max pull-ups, 5 km time trial, full measurements). Log them in Progress.' });
+  }
+  return session;
 }
 
 /** Full engine pass: state + this week's plan (Mon-Sun) + decisions. */
@@ -200,7 +218,12 @@ export function runEngine(input: EngineInput): EngineOutput {
     today: input.today,
   });
   if (review.ready) decisions.push({ ruleId: review.ruleId, tier: 6, date: input.today, explanation: review.explanation });
-  const baseKcal = energy.targetKcal + review.kcalChange;
+  const maintenance = !!input.profile.maintenanceUntil && input.profile.maintenanceUntil >= input.today;
+  const baseKcal = maintenance ? Math.round(energy.tdee / 10) * 10 : energy.targetKcal + review.kcalChange;
+  if (maintenance) decisions.push({ ruleId: 'nutrition.dietBreak', tier: 6, date: input.today, explanation: `Diet break until ${input.profile.maintenanceUntil}: eating at maintenance (${Math.round(energy.tdee)} kcal).` });
+  const plateaus = plateauOffers(ctx.lifts, ctx.deload || (ctx.load.ratio ?? 0) > 1.3);
+  decisions.push(...coachingDecisions(input, plateaus));
+  const cyc = cycleOf(input.profile.programStart, input.today);
 
   const monday = weekStart(input.today);
   const days: PlannedDay[] = [];
@@ -260,6 +283,10 @@ export function runEngine(input: EngineInput): EngineOutput {
     load: ctx.load,
     energy,
     review,
+    testWeek: ctx.testWeek,
+    maintenance,
+    plateaus,
+    goalCycle: { ...cyc, proposed: proposeGoals(input, cyc.start) },
     readinessToday: todayReadiness,
     week: days,
     lifts: ctx.lifts,
