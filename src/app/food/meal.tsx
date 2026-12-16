@@ -1,15 +1,27 @@
 import { useEffect, useState } from 'react';
-import { Pressable, View } from 'react-native';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { gramsOf, portionText, similarFoods, SLOT_INFO, SLOT_ROLE, PANEER_GUARDRAIL, type Food, type MealSlot } from '@/engine';
+import { Pressable, Text, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { gramsOf, macrosFor, portionText, similarFoods, SLOT_INFO, SLOT_ROLE, PANEER_GUARDRAIL, type Food, type MealSlot } from '@/engine';
 import { today } from '@/data/repo';
 import { applySwaps, clearMeal, findFood, getSwapPrefs, loadRecipes, logMeal, makeEntry, planEntries, recentFoods, sameAsPlan, setSwapPref, sumEntries, swapEntry, type FoodEntry } from '@/data/food';
 import { useFoodDay } from '@/state/foodDay';
-import { Btn, Card, Chip, Loading, Row, Screen, Stepper, T } from '@/ui/kit';
-import { AmountEditor, FoodPicker, MacroLine, stepFor } from '@/ui/food';
+import { Btn, Card, Loading, PageHeader, Screen, Seg, Sep, Sheet, Stepper, T, Tag, Title } from '@/ui/kit';
+import { AmountEditor, FoodPicker, Meter, stepFor } from '@/ui/food';
 import { STATUS_UI } from '@/ui/FoodDay';
-import { C, F, S } from '@/ui/theme';
+import { C, F } from '@/ui/theme';
 
+type When = 'once' | 'today' | 'always';
+
+/** What a food does in a meal, for the swap sheet header. */
+function roleLine(f: Food): string {
+  const m = macrosFor(f, 100);
+  if (f.k && m.carbs > 15) return `${f.name} gives quick carbs and potassium. These do the same job.`;
+  if (m.protein >= 10) return `${f.name} is a protein source. These match its protein.`;
+  if (m.carbs >= 20) return `${f.name} gives carbs for energy. These do the same job.`;
+  return `These are close on calories, protein and carbs.`;
+}
+
+/** Meal detail: each item with a portion stepper, swap for similar, log. */
 export default function MealScreen() {
   const p = useLocalSearchParams<{ date?: string; slot: MealSlot }>();
   const date = p.date ?? today();
@@ -19,7 +31,8 @@ export default function MealScreen() {
   const [basePlan, setBasePlan] = useState<FoodEntry[]>([]);
   const [open, setOpen] = useState<number | null>(null);
   const [swapFor, setSwapFor] = useState<number | null>(null);
-  const [always, setAlways] = useState(false);
+  const [swapPick, setSwapPick] = useState<string | null>(null);
+  const [when, setWhen] = useState<When>('today');
   const [adding, setAdding] = useState(false);
   const [recipes, setRecipes] = useState<Food[]>([]);
   const [recent, setRecent] = useState<{ food: Food; amount: number; unit: string }[]>([]);
@@ -44,6 +57,7 @@ export default function MealScreen() {
   if (!meal || !draft || !built) return <Loading />;
 
   const total = sumEntries(draft);
+  const planTotal = sumEntries(basePlan);
   const setItem = (i: number, e: FoodEntry | null) => setDraft(e ? draft.map((x, j) => (j === i ? e : x)) : draft.filter((_, j) => j !== i));
 
   const save = async (status: 'planned' | 'partial' | 'skipped', entries = draft) => {
@@ -69,132 +83,129 @@ export default function MealScreen() {
       }),
     );
 
+  const sw = swapFor != null ? draft[swapFor] : null;
+  const swFood = sw ? findFood(sw.foodId) : null;
+  const swMacros = sw && swFood ? macrosFor(swFood, gramsOf(swFood, sw.amount, sw.unit)) : null;
+  const options = sw && swFood ? similarFoods(swFood, gramsOf(swFood, sw.amount, sw.unit)) : [];
+  const picked = options.find((o) => o.food.id === swapPick);
+
+  const doSwap = async () => {
+    if (swapFor == null || !sw || !picked) return;
+    setItem(swapFor, swapEntry(sw, picked.food));
+    if (when === 'always') await setSwapPref(db, sw.foodId, picked.food.id);
+    setSwapFor(null);
+    setSwapPick(null);
+  };
+
   return (
     <Screen
-      edges={['bottom']}
+      header={<PageHeader action={logged ? 'Clear' : undefined} onAction={async () => { await clearMeal(db, date, slot); await reload(); await engine.refresh(); router.back(); }} />}
       footer={
-        <View style={{ gap: S.sm }}>
-          <Row>
-            <Btn style={{ flex: 1 }} small kind="secondary" title="Ate less" onPress={ateLess} />
-            <Btn style={{ flex: 1 }} small kind="secondary" title="Skipped" disabled={busy} onPress={() => save('skipped', [])} />
-          </Row>
-          <Btn title={`Log meal · ${Math.round(total.kcal)} kcal · ${Math.round(total.protein)} g protein`} disabled={busy || draft.length === 0} onPress={() => save('planned')} />
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Btn kind="secondary" title="Ate less" onPress={ateLess} />
+          <Btn kind="secondary" title="Skipped" disabled={busy} onPress={() => save('skipped', [])} />
+          <Btn grow title="Log meal" disabled={busy || draft.length === 0} onPress={() => save('planned')} />
         </View>
       }>
-      <Stack.Screen options={{ title: SLOT_INFO[slot].label }} />
-      <View>
-        <T k="label">
-          {SLOT_INFO[slot].time} · {SLOT_ROLE[slot]}
-        </T>
-        <T k="h2">{meal.item.name}</T>
-        {logged ? <T k="small" color={STATUS_UI[logged.status].color}>{STATUS_UI[logged.status].label}. Edit and log again to change it.</T> : null}
-        {meal.note ? <T k="muted" color={C.orange}>{meal.note}</T> : null}
-        {meal.item.paneer ? <T k="muted" color={C.yellow}>{PANEER_GUARDRAIL}</T> : null}
-      </View>
-
+      <Title eyebrow={SLOT_INFO[slot].time} title={SLOT_INFO[slot].label} sub={SLOT_ROLE[slot]} />
+      {logged ? <Tag text={`${STATUS_UI[logged.status].label}. Edit and log again to change it.`} color={STATUS_UI[logged.status].color} /> : null}
       <Card>
-        <MacroLine m={total} />
+        <Meter label="Protein" value={total.protein} target={Math.round(planTotal.protein || meal.protein)} unit="g" color={C.accent} />
+        <Meter label="Calories" value={total.kcal} target={Math.round(planTotal.kcal || meal.kcal)} unit="kcal" color={C.violet} overColor={C.orange} />
+        {meal.note ? <T k="small" color={C.yellow}>{meal.note}</T> : null}
+        {meal.item.paneer ? <T k="muted">{PANEER_GUARDRAIL}</T> : null}
       </Card>
-
-      <Card style={{ gap: 0, paddingVertical: S.sm }}>
-        {draft.length === 0 ? <T k="muted">No items. Add what you ate.</T> : null}
+      <Card pad={false}>
+        {draft.length === 0 ? (
+          <View style={{ padding: 20 }}>
+            <T k="muted">No items. Add what you ate.</T>
+          </View>
+        ) : null}
         {draft.map((e, i) => {
           const f = findFood(e.foodId);
           return (
-            <View key={`${e.foodId}-${i}`} style={{ paddingVertical: S.md, borderTopWidth: i ? 1 : 0, borderTopColor: C.border, gap: S.sm }}>
-              <Pressable accessibilityRole="button" onPress={() => setOpen(open === i ? null : i)}>
-                <Row style={{ justifyContent: 'space-between' }}>
-                  <View style={{ flex: 1 }}>
-                    <T style={{ fontFamily: F.semi }}>{e.name}</T>
-                    <T k="muted" style={{ fontSize: 13 }}>
-                      {f ? portionText(f, e.amount, e.unit) : 'As planned'} · {Math.round(e.kcal)} kcal · {Math.round(e.protein * 10) / 10} g protein
-                    </T>
-                  </View>
-                  {f && open !== i ? (
-                    <Stepper value={e.amount} step={stepFor(e.unit)} min={stepFor(e.unit)} onChange={(v) => setItem(i, makeEntry(date, slot, f, v, e.unit, e.kind))} />
-                  ) : null}
-                </Row>
-              </Pressable>
-              {f && open === i ? (
-                <>
-                  <AmountEditor food={f} amount={e.amount} unit={e.unit} onChange={(a, u) => setItem(i, makeEntry(date, slot, f, a, u, e.kind))} />
-                  <Row>
-                    <Btn small kind="ghost" title="Done" onPress={() => setOpen(null)} />
-                  </Row>
-                </>
-              ) : null}
-              <Row gap={S.xs}>
-                {f ? <Chip label={swapFor === i ? 'Close swap' : 'Swap for similar'} selected={swapFor === i} onPress={() => setSwapFor(swapFor === i ? null : i)} /> : null}
-                <Chip label="Remove" onPress={() => setItem(i, null)} />
-              </Row>
-              {f && swapFor === i ? (
-                <View style={{ gap: S.xs }}>
-                  <T k="muted">Same calories, close on protein and carbs.</T>
-                  <Row gap={S.xs}>
-                    <Chip label="Only today" selected={!always} onPress={() => setAlways(false)} />
-                    <Chip label="Always" selected={always} onPress={() => setAlways(true)} />
-                  </Row>
-                  {similarFoods(f, gramsOf(f, e.amount, e.unit)).map((s) => {
-                    const sw = swapEntry(e, s.food);
-                    return (
-                      <Pressable
-                        key={s.food.id}
-                        accessibilityRole="button"
-                        onPress={async () => {
-                          setItem(i, sw);
-                          if (always) await setSwapPref(db, e.foodId, s.food.id);
-                          setSwapFor(null);
-                        }}
-                        style={({ pressed }) => ({ padding: S.sm, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.05)', opacity: pressed ? 0.6 : 1 })}>
-                        <T>{s.food.name}</T>
-                        <T k="muted" style={{ fontSize: 13 }}>
-                          {portionText(s.food, sw.amount, sw.unit)} · {Math.round(sw.kcal)} kcal · {sw.protein} g protein · {sw.carbs} g carbs
-                        </T>
-                      </Pressable>
-                    );
-                  })}
+            <View key={`${e.foodId}-${i}`}>
+              {i ? <Sep /> : null}
+              <View style={{ paddingHorizontal: 20, paddingVertical: 14, gap: 10 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <Pressable style={{ flex: 1 }} onPress={() => setOpen(open === i ? null : i)}>
+                    <Text style={{ color: C.text, fontFamily: F.semi, fontSize: 15 }}>{e.name}</Text>
+                    <Text style={{ color: C.muted, fontFamily: F.body, fontSize: 13 }}>
+                      {f ? `${portionText(f, e.amount, e.unit)} · ` : ''}
+                      {Math.round(e.kcal)} kcal · {Math.round(e.protein)} g protein
+                    </Text>
+                  </Pressable>
+                  {f ? <Stepper value={e.amount} step={stepFor(e.unit)} min={stepFor(e.unit)} onChange={(v) => setItem(i, makeEntry(date, slot, f, v, e.unit, e.kind))} /> : null}
                 </View>
-              ) : null}
+                {f && open === i ? <AmountEditor food={f} amount={e.amount} unit={e.unit} onChange={(a, u) => setItem(i, makeEntry(date, slot, f, a, u, e.kind))} /> : null}
+                <View style={{ flexDirection: 'row', gap: 16 }}>
+                  {f ? (
+                    <Pressable hitSlop={8} onPress={() => { setSwapFor(i); setSwapPick(null); setWhen('today'); }}>
+                      <Text style={{ color: C.accent, fontFamily: F.medium, fontSize: 13 }}>Swap for similar</Text>
+                    </Pressable>
+                  ) : null}
+                  <Pressable hitSlop={8} onPress={() => setItem(i, null)}>
+                    <Text style={{ color: C.muted, fontFamily: F.medium, fontSize: 13 }}>Remove</Text>
+                  </Pressable>
+                </View>
+              </View>
             </View>
           );
         })}
       </Card>
+      <Btn kind="secondary" icon="plus" title="Add an item to this meal" onPress={() => setAdding(true)} />
+      {!sameAsPlan(draft, basePlan) ? <Btn kind="ghost" title="Reset to plan" onPress={() => setDraft(basePlan)} /> : null}
 
-      {adding ? (
-        <Card>
-          <Row style={{ justifyContent: 'space-between' }}>
-            <T k="label">Add an item</T>
-            <Btn small kind="ghost" title="Close" onPress={() => setAdding(false)} />
-          </Row>
-          <FoodPicker
-            mode={built.mode}
-            recipes={recipes}
-            recent={recent}
-            onPick={(food, amount, unit) => {
-              setDraft([...draft, makeEntry(date, slot, food, amount ?? food.amount, unit ?? food.units[0].id, 'add')]);
-              setOpen(draft.length);
-              setAdding(false);
-            }}
-          />
-        </Card>
-      ) : (
-        <Btn kind="ghost" title="+ Add an item" onPress={() => setAdding(true)} />
-      )}
+      <Sheet visible={sw != null && !!swFood} onClose={() => setSwapFor(null)} title={swFood ? `Swap ${swFood.name.toLowerCase()}` : ''} sub={swFood ? roleLine(swFood) : ''} footer={<Btn title={picked ? `Swap to ${picked.food.name.toLowerCase()}` : 'Pick a food'} disabled={!picked} onPress={doSwap} />}>
+        {swMacros ? (
+          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+            <Tag text={`Carbs ${Math.round(swMacros.carbs)} g`} color={C.soft} />
+            <Tag text={`Protein ${Math.round(swMacros.protein)} g`} color={C.accent} />
+            {swFood?.k ? <Tag text={`Potassium ${Math.round((swFood.k * gramsOf(swFood, sw!.amount, sw!.unit)) / 100)} mg`} color={C.blue} /> : null}
+            <Tag text={`${Math.round(swMacros.kcal)} kcal`} color={C.violet} />
+          </View>
+        ) : null}
+        {options.map((o) => {
+          const e = swapEntry(sw!, o.food);
+          const k = o.food.k ? ` · potassium ${Math.round((o.food.k * e.grams) / 100)} mg` : '';
+          const pick = swapPick === o.food.id;
+          return (
+            <Pressable key={o.food.id} onPress={() => setSwapPick(o.food.id)} style={[{ padding: 14, borderRadius: 18, borderWidth: 1, borderColor: C.glassBorder, backgroundColor: 'rgba(255,255,255,0.04)', flexDirection: 'row', alignItems: 'center', gap: 10 }, pick && { borderColor: C.accent, backgroundColor: 'rgba(94,234,212,0.08)' }]}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: C.text, fontFamily: F.semi, fontSize: 15 }}>
+                  {o.food.name} <Text style={{ color: C.muted, fontFamily: F.body }}>· {portionText(o.food, e.amount, e.unit)}</Text>
+                </Text>
+                <Text style={{ color: C.muted, fontFamily: F.body, fontSize: 13 }}>
+                  {Math.round(e.protein)} g protein · {Math.round(e.carbs)} g carbs{k}
+                </Text>
+              </View>
+              <Text style={{ color: C.text, fontFamily: F.head, fontSize: 15 }}>{Math.round(e.kcal)} kcal</Text>
+            </Pressable>
+          );
+        })}
+        <Seg
+          value={when}
+          onChange={setWhen}
+          options={[
+            { value: 'once', label: 'Only today' },
+            { value: 'today', label: 'Today' },
+            { value: 'always', label: 'Always' },
+          ]}
+        />
+      </Sheet>
 
-      {sameAsPlan(draft, basePlan) ? null : <Btn small kind="ghost" title="Reset to plan" onPress={() => setDraft(basePlan)} />}
-      {logged ? (
-        <Btn
-          small
-          kind="ghost"
-          title="Remove this log"
-          onPress={async () => {
-            await clearMeal(db, date, slot);
-            await reload();
-            await engine.refresh();
-            router.back();
+      <Sheet visible={adding} onClose={() => setAdding(false)} title="Add an item">
+        <FoodPicker
+          mode={built.mode}
+          recipes={recipes}
+          recent={recent}
+          onPick={(food, amount, unit) => {
+            setDraft([...draft, makeEntry(date, slot, food, amount ?? food.amount, unit ?? food.units[0].id, 'add')]);
+            setOpen(draft.length);
+            setAdding(false);
           }}
         />
-      ) : null}
+      </Sheet>
     </Screen>
   );
 }

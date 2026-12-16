@@ -1,21 +1,22 @@
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { addDays, weekStart, DIET_MODE_LABEL, type DietMode } from '@/engine';
 import { getProfile, saveDayNutrition, saveProfile, today } from '@/data/repo';
 import { useFoodDay } from '@/state/foodDay';
-import { Btn, Card, Chip, Loading, Row, Screen, T } from '@/ui/kit';
-import { C, S } from '@/ui/theme';
+import { Btn, Card, Chip, Loading, Option, PageHeader, Q, Screen, Seg, T, Title } from '@/ui/kit';
+import { weekdayLong } from '@/ui/format';
 
 const MODE_SUB: Record<DietMode, string> = {
-  eggetarian: 'Eggs, dairy, soya, whey. Your default.',
-  veg: 'No eggs. Paneer, tofu, soya and curd for protein.',
-  wholeFood: 'No protein powder. Real food only.',
-  eatingOut: 'Lighter day so a restaurant meal fits.',
+  eggetarian: 'Eggs, dairy, veg · your default',
+  veg: 'No eggs · more paneer, soy, dal',
+  wholeFood: 'No protein powder · protein from meals',
+  eatingOut: 'Today only · best picks and estimates',
 };
 
 type Scope = 'today' | 'week' | 'always';
 
+/** Diet mode: Egg, Veg, No whey, Eating out. Apply to today, the week or always. */
 export default function DietModeScreen() {
   const p = useLocalSearchParams<{ date?: string }>();
   const date = p.date ?? today();
@@ -50,36 +51,31 @@ export default function DietModeScreen() {
   };
 
   return (
-    <Screen edges={['bottom']} footer={<Btn title="Save" onPress={save} />}>
-      <T k="label">Diet mode</T>
-      <View style={{ gap: S.sm }}>
+    <Screen header={<PageHeader close over={`${weekdayLong(date)} · ${built.dayKind} day`} />} footer={<Btn title="Save" onPress={save} />}>
+      <Title eyebrow={DIET_MODE_LABEL[built.mode]} title="How are you eating?" />
+      <View style={{ gap: 10 }}>
         {(Object.keys(DIET_MODE_LABEL) as DietMode[]).map((k) => (
-          <Pressable key={k} accessibilityRole="button" accessibilityState={{ selected: m === k }} onPress={() => setMode(k)}>
-            <Card style={m === k ? { borderColor: C.violet, borderWidth: 2 } : undefined}>
-              <T k="h3">{DIET_MODE_LABEL[k]}</T>
-              <T k="muted">{MODE_SUB[k]}</T>
-            </Card>
-          </Pressable>
+          <Option key={k} title={DIET_MODE_LABEL[k]} sub={MODE_SUB[k]} selected={m === k} onPress={() => setMode(k)} />
         ))}
       </View>
-      {m !== built.mode ? (
-        <View style={{ gap: S.xs }}>
-          <T k="label">For how long</T>
-          <Row gap={S.xs}>
-            <Chip label="Today" selected={scope === 'today'} onPress={() => setScope('today')} />
-            <Chip label="This week" selected={scope === 'week'} onPress={() => setScope('week')} />
-            <Chip label="Always" selected={scope === 'always'} onPress={() => setScope('always')} />
-          </Row>
-        </View>
-      ) : null}
+      <Q>Apply to</Q>
+      <Seg
+        value={scope}
+        onChange={setScope}
+        options={[
+          { value: 'today', label: 'Today' },
+          { value: 'week', label: 'Week' },
+          { value: 'always', label: 'Always' },
+        ]}
+      />
+      <T k="muted">Meals and swaps change. Your protein target stays {built.plan.proteinTarget} g.</T>
       {m !== 'eatingOut' ? (
         <Card>
-          <T k="h3">Dinner out tonight?</T>
-          <T k="muted">Lunch gets lighter so dinner has room.</T>
-          <Row gap={S.xs}>
+          <Q sub="Lunch gets lighter so dinner has room.">Dinner out tonight?</Q>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
             <Chip label="No" selected={!out} onPress={() => setDinnerOut(false)} />
             <Chip label="Yes" selected={out} onPress={() => setDinnerOut(true)} />
-          </Row>
+          </View>
         </Card>
       ) : null}
     </Screen>

@@ -1,14 +1,15 @@
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { estimateIntake, portionText, DIET_MODE_LABEL, FOOD_DB, SLOT_INFO, unitOf, type Food, type MealSlot, type MealStatus, type PlannedMeal } from '@/engine';
+import { estimateIntake, portionText, DIET_MODE_LABEL, FOOD_DB, SLOT_INFO, type MealSlot, type MealStatus, type PlannedMeal } from '@/engine';
 import { setMealStatus, saveDayNutrition, today, type DayNutrition } from '@/data/repo';
 import { addToMeal, deleteEntry, logMeal, makeEntry, planEntries, sumEntries, type FoodEntry } from '@/data/food';
 import { useFoodDay } from '@/state/foodDay';
-import { Btn, Card, Chip, ErrorState, Loading, Pill, Row, Screen, T } from './kit';
+import { proteinTopUp } from '@/state/foodTips';
+import { Btn, Card, Chip, ErrorState, Hero, Loading, PageHeader, Screen, Sep, T, Tag, TopBar } from './kit';
 import { Meter } from './food';
-import { shortDate } from './format';
-import { C, F, S } from './theme';
+import { longDate, weekdayLong } from './format';
+import { C, F } from './theme';
 
 const nowMinutes = () => {
   const d = new Date();
@@ -28,14 +29,6 @@ export const STATUS_UI: Record<MealStatus, { label: string; color: string }> = {
   skipped: { label: 'Skipped', color: C.red },
 };
 
-const GLASS_ML = 250;
-const WATER_TARGET_L = 3.5;
-const SUPPS = [
-  { id: 'creatine', label: 'Creatine 5 g' },
-  { id: 'd3', label: 'Vitamin D3' },
-  { id: 'whey', label: 'Whey' },
-];
-
 export function itemsText(es: FoodEntry[]): string {
   return es
     .map((e) => {
@@ -45,19 +38,9 @@ export function itemsText(es: FoodEntry[]): string {
     .join(', ');
 }
 
-/** Evening protein top-up (story F2): what to add to close the gap. */
-function proteinTopUp(gap: number, mode: string): { food: Food; amount: number; unit: string; protein: number } | null {
-  if (gap < 12) return null;
-  if (gap >= 22 && mode !== 'wholeFood') {
-    const w = FOOD_DB.whey;
-    const n = gap >= 40 ? 1.5 : 1;
-    return { food: w, amount: n, unit: 'scoop', protein: Math.round(w.per100.p * unitOf(w, 'scoop').grams * n / 100) };
-  }
-  const y = FOOD_DB.greek_yogurt;
-  const g = Math.min(300, Math.max(100, Math.round(((gap / y.per100.p) * 100) / 50) * 50));
-  return { food: y, amount: g, unit: 'g', protein: Math.round((y.per100.p * g) / 100) };
-}
+const shortTime = (t: string) => t.replace(/\s*(AM|PM)/, '');
 
+/** Food today / past day: mode, targets, the 6-meal day clock, tips. */
 export function FoodDay({ date }: { date: string }) {
   const { db, engine, data, reload, built } = useFoodDay(date);
   const [clock] = useState(nowMinutes);
@@ -87,214 +70,176 @@ export function FoodDay({ date }: { date: string }) {
 
   const logFor = (slot: string) => logs.find((l) => l.slot === slot);
   const unlogged = plan.meals.filter((m) => !logFor(m.slot));
-  const due = isToday ? unlogged.filter((m) => slotMinutes(SLOT_INFO[m.slot].time) <= clock + 45) : [];
-  const currentSlot = isToday ? ((due[due.length - 1] ?? unlogged[0])?.slot ?? null) : null;
-  const ateAllSoFar = () =>
-    act(async () => {
-      for (const m of due) await logMeal(db, date, m.slot, planEntries(date, m), 'planned', m.item.id);
-    });
-
   const projected = intake.protein + unlogged.reduce((a, m) => a + m.protein, 0);
-  const topUp = isToday && clock >= 17 * 60 ? proteinTopUp(plan.proteinTarget - projected, mode) : null;
+  const gap = Math.round(plan.proteinTarget - intake.protein);
+  const evening = isToday && clock >= 17 * 60;
+  const top = evening ? proteinTopUp(Math.round(plan.proteinTarget - projected), mode) : null;
   const extras = entries.filter((e) => e.slot === 'extra');
-  const legacyExtras = logs.filter((l) => l.slot === 'extra' && !l.exact);
   const nothingLogged = logs.length === 0 && entries.length === 0;
-  const glasses = Math.round(((dn.waterL ?? 0) * 1000) / GLASS_ML);
-  const supps = new Set([...(dn.supps ?? []), ...(dn.creatine ? ['creatine'] : [])]);
+  const nextSlot = isToday ? (unlogged.find((m) => slotMinutes(SLOT_INFO[m.slot].time) + 60 >= clock)?.slot ?? null) : null;
+  const dayName = dayKind === 'gym' ? 'gym day' : dayKind === 'run' ? 'run day' : 'rest day';
+  const overKcal = Math.round(intake.kcal - plan.targetKcal);
 
-  const footer = (
-    <Row>
-      <Btn style={{ flex: 1 }} title="+ Add food" onPress={() => router.push({ pathname: '/food/add', params: { date } })} />
-      <Btn style={{ flex: 1 }} kind="secondary" title="Eating out" onPress={() => router.push({ pathname: '/food/out', params: { date } })} />
-    </Row>
-  );
+  const header = isToday ? (
+    <TopBar over={`${weekdayLong(date)} · ${dayName}`} title="Food" pill={`${DIET_MODE_LABEL[mode]}${dn.dinnerOut ? ' · out' : ''}`} pillColor={C.violet} onPill={() => router.push({ pathname: '/food/mode', params: { date } })} />
+  ) : null;
 
   return (
-    <Screen footer={footer} edges={isToday ? ['top'] : ['bottom']}>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <View>
-          <T k="label">{shortDate(date)}</T>
-          <T k="h1">{isToday ? 'Food today' : 'Food'}</T>
+    <Screen tabs={isToday} header={isToday ? undefined : <PageHeader action="Edit" onAction={() => router.push({ pathname: '/food/add', params: { date } })} />}>
+      {header ?? (
+        <View style={{ gap: 4, paddingHorizontal: 4 }}>
+          <Text style={{ color: C.tealLight, fontSize: 12, fontFamily: F.semi, letterSpacing: 0.7, textTransform: 'uppercase' }}>{dayKind === 'run' ? 'Run day' : dayKind === 'gym' ? 'Gym day' : 'Rest day'}</Text>
+          <Text style={{ color: C.text, fontFamily: F.head, fontSize: 30, letterSpacing: -1 }}>{longDate(date)}</Text>
         </View>
-        <View style={{ alignItems: 'flex-end', gap: 6 }}>
-          <Pill text={dayKind === 'gym' ? 'Gym day' : dayKind === 'run' ? 'Run day' : 'Rest day'} color={dayKind === 'run' ? C.blue : C.muted} />
-          <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/food/mode', params: { date } })}>
-            <Pill text={`${DIET_MODE_LABEL[mode]}${dn.dinnerOut ? ' · dinner out' : ''} ▾`} color={C.violet} />
-          </Pressable>
-        </View>
-      </Row>
+      )}
 
-      <Card>
+      <Card title="Today's targets" link="Why these?" onLink={() => router.push({ pathname: '/food/plan', params: { date } })}>
         <Meter label="Protein" value={intake.protein} target={plan.proteinTarget} unit="g" color={C.accent} />
-        <Meter label="Calories" value={intake.kcal} target={plan.targetKcal} unit="kcal" color={C.violet} overColor={C.orange} />
+        <Meter label="Calories" value={intake.kcal} target={plan.targetKcal} unit="kcal" color={C.violet} overColor={C.orange} note={overKcal > 0 ? `${overKcal} kcal over` : undefined} />
         <Meter label="Fibre" value={fibre} target={30} unit="g" color={C.blue} />
-        <Row style={{ justifyContent: 'space-between' }}>
-          <T k="muted" style={{ flex: 1 }}>
-            {intake.loggedSlots} of 6 meals logged{intake.loggedSlots >= 3 ? ' · includes 80 kcal for cooking oil' : ''}
+        {plan.adjustment ? (
+          <T k="small" color={C.yellow}>
+            {plan.adjustment.text}
           </T>
-          <Btn small kind="ghost" title="Why these?" onPress={() => router.push({ pathname: '/food/plan', params: { date } })} />
-        </Row>
-        {plan.adjustment ? <T k="small" color={C.yellow}>{plan.adjustment.text}</T> : null}
+        ) : null}
       </Card>
 
       {!isToday && nothingLogged ? (
-        <Card accent={C.yellow}>
-          <T k="h3">Nothing logged this day</T>
-          <T k="muted">A quick guess keeps your calorie review honest. Guesses count half.</T>
-          <Btn kind="secondary" title="Fill a missed day" onPress={() => router.push({ pathname: '/food/missed', params: { date } })} />
-        </Card>
-      ) : null}
-
-      {topUp ? (
-        <Card accent={C.accent}>
-          <T k="h3">Protein gap: {plan.proteinTarget - projected} g</T>
-          <T>
-            Have {portionText(topUp.food, topUp.amount, topUp.unit)} {topUp.food.name.toLowerCase()} with dinner (+{topUp.protein} g).
-          </T>
-          <Btn small kind="secondary" title="I had it" disabled={busy} onPress={() => act(() => addToMeal(db, date, 'extra', [makeEntry(date, 'extra', topUp.food, topUp.amount, topUp.unit)], null))} />
-        </Card>
+        <Hero tone="warn" eyebrow="Not logged" title="Fill in this day?" sub="One tap is enough. Guesses count half in your 2-week review.">
+          <Btn title="Fill a missed day" style={{ alignSelf: 'flex-start' }} onPress={() => router.push({ pathname: '/food/missed', params: { date } })} />
+        </Hero>
       ) : null}
 
       {minimum ? (
-        <Card accent={C.blue}>
-          <T k="h3">Ate to plan today?</T>
-          <Row>
+        <Card title="Ate to plan today?">
+          <View style={{ flexDirection: 'row', gap: 8 }}>
             {(['yes', 'mostly', 'no'] as const).map((a) => (
               <Chip key={a} label={{ yes: 'Yes', mostly: 'Mostly', no: 'No' }[a]} selected={dn.answer === a} onPress={() => update({ answer: a })} />
             ))}
-          </Row>
-          <T k="muted">Minimum logging mode. Logging each meal below is optional.</T>
+          </View>
+          <T k="muted">Minimum logging mode. Logging each meal is optional.</T>
         </Card>
       ) : null}
 
-      {due.length > 1 ? <Btn kind="secondary" title={`Ate all ${due.length} meals so far as planned`} disabled={busy} onPress={ateAllSoFar} /> : null}
-
-      <Card style={{ gap: 0, paddingVertical: S.sm }}>
-        {plan.meals.map((m, i) => {
-          const log = logFor(m.slot);
-          const st = log ? STATUS_UI[log.status] : null;
-          const es = entries.filter((e) => e.slot === m.slot);
-          const items = log?.status === 'skipped' ? 'Skipped' : es.length ? itemsText(es) : itemsText(planEntries(date, m));
-          const kcal = es.length ? Math.round(sumEntries(es).kcal) : m.kcal;
-          const isCurrent = m.slot === currentSlot;
-          return (
-            <Pressable
-              key={m.slot}
-              accessibilityRole="button"
-              onPress={() => router.push({ pathname: '/food/meal', params: { date, slot: m.slot } })}
-              style={({ pressed }) => ({ paddingVertical: S.md, borderTopWidth: i ? 1 : 0, borderTopColor: C.border, opacity: pressed ? 0.6 : 1 })}>
-              <Row style={{ alignItems: 'flex-start' }}>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <T k="label" color={isCurrent ? C.accent : undefined}>
-                    {isCurrent ? 'Now · ' : ''}
-                    {SLOT_INFO[m.slot].time} · {SLOT_INFO[m.slot].label}
-                  </T>
-                  <T style={{ fontFamily: F.semi }} numberOfLines={1}>{m.item.name}</T>
-                  <T k="muted" style={{ fontSize: 13 }} numberOfLines={2}>{items}</T>
+      <Card title="Meals" link="Meal plan" onLink={() => router.push({ pathname: '/food/plan', params: { date, tab: 'meals' } })} pad={false}>
+        <View>
+          {plan.meals.map((m, i) => {
+            const log = logFor(m.slot);
+            const st = log ? STATUS_UI[log.status] : null;
+            const es = entries.filter((e) => e.slot === m.slot);
+            const items = es.length ? itemsText(es) : m.item.name;
+            const kcal = log?.status === 'skipped' ? null : es.length ? Math.round(sumEntries(es).kcal) : Math.round(m.kcal);
+            const now = m.slot === nextSlot;
+            return (
+              <View key={m.slot}>
+                {i ? <Sep /> : null}
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => router.push({ pathname: '/food/meal', params: { date, slot: m.slot } })}
+                  style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingVertical: 12, minHeight: 64, opacity: pressed ? 0.7 : 1 }, now && { backgroundColor: 'rgba(94,234,212,0.06)' }]}>
+                  <Text style={{ width: 40, color: now ? C.tealLight : C.muted, fontSize: 12, fontFamily: F.medium }}>{shortTime(SLOT_INFO[m.slot].time)}</Text>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={{ color: C.text, fontSize: 15, fontFamily: F.semi }}>{SLOT_INFO[m.slot].label}</Text>
+                    <Text numberOfLines={2} style={{ color: C.muted, fontSize: 13, fontFamily: F.body }}>
+                      {log?.status === 'skipped' ? 'Skipped' : items}
+                    </Text>
+                  </View>
+                  <View style={{ alignItems: 'flex-end', gap: 6 }}>
+                    {kcal != null && (st || !isToday) ? <Text style={{ color: C.text, fontFamily: F.head, fontSize: 15 }}>{kcal.toLocaleString('en-IN')}</Text> : null}
+                    {st ? (
+                      <Tag text={st.label} color={st.color} />
+                    ) : (
+                      <Pressable accessibilityRole="button" disabled={busy} onPress={() => quickLog(m)} style={{ height: 34, paddingHorizontal: 14, borderRadius: 17, backgroundColor: now ? C.primary : C.pill, borderWidth: now ? 0 : 1, borderColor: C.pillBorder, alignItems: 'center', justifyContent: 'center' }}>
+                        <Text style={{ color: now ? C.primaryText : C.text, fontFamily: F.semi, fontSize: 13 }}>+ Log</Text>
+                      </Pressable>
+                    )}
+                  </View>
+                </Pressable>
+              </View>
+            );
+          })}
+          {plan.addon ? (
+            <>
+              <Sep />
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingVertical: 12 }}>
+                <Text style={{ width: 40, color: C.muted, fontSize: 12, fontFamily: F.medium }}>Run</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: C.text, fontSize: 15, fontFamily: F.semi }}>Run-day carbs</Text>
+                  <Text style={{ color: C.muted, fontSize: 13, fontFamily: F.body }}>
+                    {plan.addon.name} · +{plan.addon.kcal} kcal
+                  </Text>
                 </View>
-                <View style={{ alignItems: 'flex-end', gap: 6 }}>
-                  <T k="small" style={{ fontFamily: F.head }} color={C.violet}>{log?.status === 'skipped' ? '0' : kcal} kcal</T>
-                  {st ? <Pill text={st.label} color={st.color} /> : <Btn small kind={isCurrent ? 'primary' : 'ghost'} title="+ Log" disabled={busy} onPress={() => quickLog(m)} />}
-                </View>
-              </Row>
-            </Pressable>
-          );
-        })}
-      </Card>
-
-      {plan.addon ? (
-        <Card accent={logFor('addon') ? C.accent : undefined}>
-          <T k="label">Run-day carbs</T>
-          <T style={{ fontFamily: F.semi }}>{plan.addon.name}</T>
-          <Row gap={S.xs}>
-            {(['planned', 'skipped'] as const).map((s) => (
-              <Chip
-                key={s}
-                label={s === 'planned' ? 'Had it' : 'Skipped'}
-                color={STATUS_UI[s].color}
-                selected={logFor('addon')?.status === s}
-                onPress={() => act(() => setMealStatus(db, date, 'addon', plan.addon!.id, logFor('addon')?.status === s ? null : s, plan.addon!.kcal))}
-              />
-            ))}
-          </Row>
-        </Card>
-      ) : null}
-
-      {extras.length || legacyExtras.length ? (
-        <Card>
-          <T k="label">Extra food</T>
+                {logFor('addon') ? (
+                  <Pressable onPress={() => act(() => setMealStatus(db, date, 'addon', plan.addon!.id, null))}>
+                    <Tag text={STATUS_UI[logFor('addon')!.status].label} color={STATUS_UI[logFor('addon')!.status].color} />
+                  </Pressable>
+                ) : (
+                  <Btn small kind="secondary" title="+ Log" onPress={() => act(() => setMealStatus(db, date, 'addon', plan.addon!.id, 'planned', plan.addon!.kcal))} />
+                )}
+              </View>
+            </>
+          ) : null}
           {extras.map((e) => (
-            <Row key={e.id} style={{ justifyContent: 'space-between' }}>
-              <T k="small" style={{ flex: 1 }}>{itemsText([e])}</T>
-              <T k="muted">{Math.round(e.kcal)} kcal</T>
-              <Btn small kind="ghost" title="Remove" onPress={() => act(() => deleteEntry(db, e))} />
-            </Row>
+            <View key={e.id}>
+              <Sep />
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingVertical: 12 }}>
+                <Text style={{ width: 40, color: C.muted, fontSize: 12, fontFamily: F.medium }}>Extra</Text>
+                <Text style={{ flex: 1, color: C.text, fontSize: 14, fontFamily: F.body }}>{itemsText([e])}</Text>
+                <Text style={{ color: C.text, fontFamily: F.head, fontSize: 15 }}>{Math.round(e.kcal)}</Text>
+                <Pressable accessibilityLabel="Remove" hitSlop={10} onPress={() => act(() => deleteEntry(db, e))}>
+                  <Text style={{ color: C.red, fontSize: 13, fontFamily: F.medium }}>Remove</Text>
+                </Pressable>
+              </View>
+            </View>
           ))}
-          {legacyExtras.map((e) => (
-            <Row key={`l${e.id}`} style={{ justifyContent: 'space-between' }}>
-              <T k="small" style={{ flex: 1 }}>Extra (older log)</T>
-              <T k="muted">{e.kcal ?? 0} kcal</T>
-            </Row>
-          ))}
+        </View>
+      </Card>
+
+      {top && gap > 0 ? (
+        <Card accent={C.accent} title={`${gap} g protein to go`}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <T k="small" style={{ flex: 1 }}>
+              Add {top.label} to dinner (+{top.protein} g)
+            </T>
+            <Btn small title="Add" disabled={busy} onPress={() => act(() => addToMeal(db, date, 'dinner' as MealSlot, [makeEntry(date, 'dinner', top.food, top.amount, top.unit)], null))} />
+          </View>
         </Card>
       ) : null}
 
-      <Card>
-        <Row style={{ justifyContent: 'space-between' }}>
-          <T k="label">Water</T>
-          <T k="small" style={{ fontFamily: F.head }} color={C.blue}>
-            {((glasses * GLASS_ML) / 1000).toFixed(2).replace(/0$/, '')} / {WATER_TARGET_L} L
-          </T>
-        </Row>
-        <Row style={{ flexWrap: 'wrap' }} gap={6}>
-          {Array.from({ length: Math.max(14, glasses) }, (_, i) => (
-            <Pressable
-              key={i}
-              accessibilityRole="button"
-              accessibilityLabel={`${i + 1} glasses`}
-              onPress={() => update({ waterL: ((i + 1 === glasses ? i : i + 1) * GLASS_ML) / 1000 })}
-              style={{ width: 20, height: 28, borderRadius: 5, borderWidth: 1.5, borderColor: C.blue, backgroundColor: i < glasses ? C.blue : 'transparent' }}
-            />
-          ))}
-        </Row>
-        <Row>
-          <Btn small kind="secondary" title="+ 1 glass" onPress={() => update({ waterL: ((glasses + 1) * GLASS_ML) / 1000 })} />
-          <T k="muted">Tap a glass to set. 250 ml each.</T>
-        </Row>
-        <T k="label">Supplements</T>
-        <Row style={{ flexWrap: 'wrap' }} gap={S.xs}>
-          {SUPPS.map((s) => (
-            <Chip
-              key={s.id}
-              label={`${supps.has(s.id) ? '✓ ' : ''}${s.label}`}
-              selected={supps.has(s.id)}
-              color={C.accent}
-              onPress={() => {
-                const next = new Set(supps);
-                if (next.has(s.id)) next.delete(s.id);
-                else next.add(s.id);
-                update({ supps: [...next], creatine: next.has('creatine') });
-              }}
-            />
-          ))}
-        </Row>
-      </Card>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Btn grow title="+ Add food" onPress={() => router.push({ pathname: '/food/add', params: { date } })} />
+        <Btn kind="secondary" title="Water" icon="drop" onPress={() => router.push({ pathname: '/food/water', params: { date } })} />
+        <Btn kind="secondary" title="Eating out" onPress={() => router.push({ pathname: '/food/out', params: { date } })} />
+      </View>
 
       {isToday ? (
-        <Row>
-          <Btn style={{ flex: 1 }} small kind="ghost" title="Food history" onPress={() => router.push('/food/history')} />
-          <Btn style={{ flex: 1 }} small kind="ghost" title="My recipes" onPress={() => router.push('/food/recipe')} />
-        </Row>
-      ) : null}
-
-      {isToday && engine.output.review.explanation ? (
-        <Card accent={engine.output.review.kcalChange ? C.yellow : undefined}>
-          <T k="label">Calorie review</T>
-          <T k="small">{engine.output.review.explanation}</T>
-          {engine.output.review.adherence != null ? <Pill text={`Meals on plan ${Math.round(engine.output.review.adherence * 100)}%`} color={engine.output.review.adherence >= 0.8 ? C.accent : C.yellow} /> : null}
+        <Card pad={false}>
+          <FoodLink title="Food history" sub="Days, weeks, top foods" onPress={() => router.push('/food/history')} />
+          <Sep />
+          <FoodLink title="This week’s menu" sub="Grocery list and Sunday meal prep" onPress={() => router.push('/food/menu')} />
+          <Sep />
+          <FoodLink title="My recipes" sub="Save a home dish once, log it in one tap" onPress={() => router.push('/food/recipe')} />
+          {engine.output.review.ready ? (
+            <>
+              <Sep />
+              <FoodLink title="2-week calorie review" sub={engine.output.review.kcalChange ? `Suggests ${engine.output.review.kcalChange > 0 ? '+' : ''}${engine.output.review.kcalChange} kcal` : 'On pace'} onPress={() => router.push('/food/review')} />
+            </>
+          ) : null}
         </Card>
       ) : null}
     </Screen>
+  );
+}
+
+function FoodLink({ title, sub, onPress }: { title: string; sub: string; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ paddingHorizontal: 20, paddingVertical: 14, opacity: pressed ? 0.7 : 1, flexDirection: 'row', alignItems: 'center' })}>
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: C.text, fontSize: 15, fontFamily: F.medium }}>{title}</Text>
+        <Text style={{ color: C.muted, fontSize: 13, fontFamily: F.body }}>{sub}</Text>
+      </View>
+      <Text style={{ color: C.muted, fontSize: 18 }}>›</Text>
+    </Pressable>
   );
 }
 

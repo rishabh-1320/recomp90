@@ -1,68 +1,101 @@
-import { View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
-import { SLOT_INFO, SLOT_ROLE } from '@/engine';
+import { useState } from 'react';
+import { Text, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { SLOT_INFO, SLOT_ROLE, DIET_MODE_LABEL } from '@/engine';
 import { today } from '@/data/repo';
-import { planEntries } from '@/data/food';
 import { useFoodDay } from '@/state/foodDay';
-import { Card, Loading, Row, Screen, T } from '@/ui/kit';
-import { itemsText } from '@/ui/FoodDay';
-import { C, F, S } from '@/ui/theme';
+import { waterTarget } from '@/state/today';
+import { Card, Loading, Num, PageHeader, Screen, Seg, Sep, T, Title } from '@/ui/kit';
+import { C, F } from '@/ui/theme';
 
-export default function WhyTheseScreen() {
-  const p = useLocalSearchParams<{ date?: string }>();
+type Kind = 'gym' | 'run' | 'rest';
+
+/** Meal plan: why these targets (by day type) and what each meal is for. */
+export default function MealPlanScreen() {
+  const p = useLocalSearchParams<{ date?: string; tab?: string }>();
   const date = p.date ?? today();
   const { engine, built } = useFoodDay(date);
+  const [tab, setTab] = useState<'why' | 'meals'>(p.tab === 'meals' ? 'meals' : 'why');
+  const [kind, setKind] = useState<Kind | null>(null);
   if (!built || !engine.output || !engine.input) return <Loading />;
-  const { plan, runDay } = built;
+  const { plan } = built;
   const e = engine.output.energy;
   const prof = engine.input.profile;
-  const perKg = e.trendKg > 0 ? (plan.proteinTarget / e.trendKg).toFixed(1) : null;
+  const k = kind ?? built.dayKind;
+  const base = plan.targetKcal - (built.dayKind === 'run' ? prof.runDayCarbBumpKcal : 0);
+  const kcal = base + (k === 'run' ? prof.runDayCarbBumpKcal : 0);
+  const deficit = Math.round(e.tdee - base);
+  const perKg = e.trendKg > 0 ? (plan.proteinTarget / e.trendKg).toFixed(1) : '1.7';
+  const lossKg = Math.round(prof.startWeightKg * prof.lossRatePerWeek * 10) / 10;
+
+  const rows: { label: string; value: string; unit: string; color: string; why: string }[] = [
+    { label: 'Calories', value: kcal.toLocaleString('en-IN'), unit: 'kcal', color: C.violet, why: `About ${Math.max(0, deficit)} below what you burn. Loses ~${lossKg} kg a week.${k === 'run' ? ` +${prof.runDayCarbBumpKcal} kcal of carbs fuel the run.` : ''}` },
+    { label: 'Protein', value: String(plan.proteinTarget), unit: 'g', color: C.accent, why: `${perKg} g per kg of body weight. Protects muscle while losing fat.` },
+    { label: 'Fibre', value: '25–30', unit: 'g', color: C.blue, why: 'Keeps you full and digestion steady. From dal, veg, fruit, oats.' },
+    { label: 'Water', value: waterTarget(k).toFixed(1), unit: 'L', color: C.blue, why: `${k === 'run' ? 'More on run days. ' : ''}Helps training and appetite.` },
+  ];
 
   return (
-    <Screen edges={['bottom']}>
-      <Card>
-        <T k="label">Calories</T>
-        <T style={{ fontFamily: F.head, fontSize: 28 }} color={C.violet}>{plan.targetKcal} kcal</T>
-        <T>
-          Your body burns about {Math.round(e.tdee)} kcal a day. The target sits below that so you lose about {Math.round(prof.lossRatePerWeek * 1000) / 10}% of body weight a week while keeping muscle.
-        </T>
-        {runDay ? <T k="muted">Run day: +{prof.runDayCarbBumpKcal} kcal of carbs to fuel the run.</T> : null}
-        <T k="muted">{e.explanation}</T>
-        <T k="muted">Confidence: {e.confidence}. It sharpens as you log weight and food.</T>
-      </Card>
-      <Card>
-        <T k="label">Protein</T>
-        <T style={{ fontFamily: F.head, fontSize: 28 }} color={C.accent}>{plan.proteinTarget} g</T>
-        <T>{perKg ? `About ${perKg} g per kg of body weight. ` : ''}High protein keeps muscle while you lose fat and helps recovery after training.</T>
-      </Card>
-      <Card>
-        <T k="label">Fibre</T>
-        <T style={{ fontFamily: F.head, fontSize: 28 }} color={C.blue}>30 g</T>
-        <T>Two bowls of sabzi or salad a day. Keeps you full and digestion steady on high protein.</T>
-      </Card>
-      <T k="label">Today&apos;s meals</T>
-      <Card style={{ gap: 0, paddingVertical: S.sm }}>
-        {plan.meals.map((m, i) => (
-          <View key={m.slot} style={{ paddingVertical: S.md, borderTopWidth: i ? 1 : 0, borderTopColor: C.border, gap: 2 }}>
-            <Row style={{ justifyContent: 'space-between' }}>
-              <T k="label">
-                {SLOT_INFO[m.slot].time} · {SLOT_INFO[m.slot].label}
-              </T>
-              <T k="small" color={C.muted}>
-                {m.kcal} kcal · {m.protein} g
-              </T>
-            </Row>
-            <T style={{ fontFamily: F.semi }}>{m.item.name}</T>
-            <T k="muted" style={{ fontSize: 13 }}>{SLOT_ROLE[m.slot]}. {itemsText(planEntries(date, m))}</T>
-          </View>
-        ))}
-      </Card>
-      {plan.notes.map((n) => (
-        <T key={n} k="muted">• {n}</T>
-      ))}
-      <View>
-        <T k="muted">Plan totals: {plan.plannedKcal} kcal, {plan.plannedProtein} g protein, including 80 kcal for cooking oil.</T>
-      </View>
+    <Screen header={<PageHeader action="Edit plan" onAction={() => router.push('/profile')} />}>
+      <Title eyebrow={`${DIET_MODE_LABEL[built.mode]} · Indian home food`} title={tab === 'why' ? 'Your meal plan' : 'Your 6 meals'} />
+      <Seg
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: 'why', label: 'Why these targets' },
+          { value: 'meals', label: 'What each meal is for' },
+        ]}
+      />
+      {tab === 'why' ? (
+        <>
+          <Card title="The idea">
+            <T k="small">Eat a little less than you burn to lose fat. Eat lots of protein to keep and build muscle. Time carbs around training.</T>
+          </Card>
+          <Seg
+            value={k}
+            onChange={setKind}
+            options={[
+              { value: 'gym', label: 'Gym day' },
+              { value: 'run', label: 'Run day' },
+              { value: 'rest', label: 'Rest day' },
+            ]}
+          />
+          <Card pad={false}>
+            {rows.map((r, i) => (
+              <View key={r.label}>
+                {i ? <Sep /> : null}
+                <View style={{ paddingHorizontal: 20, paddingVertical: 14, gap: 4 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                    <Text style={{ color: C.soft, fontFamily: F.medium, fontSize: 14 }}>{r.label}</Text>
+                    <Num value={r.value} unit={r.unit} size={20} color={r.color} unitSize={13} />
+                  </View>
+                  <T k="muted">{r.why}</T>
+                </View>
+              </View>
+            ))}
+          </Card>
+          <T k="muted">{e.explanation}</T>
+        </>
+      ) : (
+        <Card pad={false}>
+          {plan.meals.map((m, i) => (
+            <View key={m.slot}>
+              {i ? <Sep /> : null}
+              <View style={{ paddingHorizontal: 20, paddingVertical: 14, gap: 3 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <Text style={{ color: C.text, fontFamily: F.semi, fontSize: 15 }}>{SLOT_INFO[m.slot].label}</Text>
+                  <Text style={{ color: C.muted, fontFamily: F.medium, fontSize: 13 }}>{SLOT_INFO[m.slot].time.replace(/\s*(AM|PM)/, '')}</Text>
+                </View>
+                <Text style={{ color: C.tealLight, fontFamily: F.medium, fontSize: 13 }}>{SLOT_ROLE[m.slot]}</Text>
+                <T k="small">{m.item.name}</T>
+                <T k="muted">
+                  {Math.round(m.kcal)} kcal · {Math.round(m.protein)} g protein
+                </T>
+              </View>
+            </View>
+          ))}
+        </Card>
+      )}
     </Screen>
   );
 }

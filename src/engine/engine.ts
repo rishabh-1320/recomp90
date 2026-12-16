@@ -48,6 +48,10 @@ export interface EngineOutput {
   load: LoadState;
   energy: EnergyEstimate;
   review: NutritionReview;
+  /** Suggested calorie change waiting for the user (0 = none). */
+  pendingKcalChange: number;
+  /** Id of the current 2-week review window. */
+  reviewKey: ISODate;
   testWeek: boolean;
   maintenance: boolean;
   plateaus: PlateauOffer[];
@@ -224,7 +228,12 @@ export function runEngine(input: EngineInput): EngineOutput {
   });
   if (review.ready) decisions.push({ ruleId: review.ruleId, tier: 6, date: input.today, explanation: review.explanation });
   const maintenance = !!input.profile.maintenanceUntil && input.profile.maintenanceUntil >= input.today;
-  const baseKcal = maintenance ? Math.round(energy.tdee / 10) * 10 : energy.targetKcal + review.kcalChange;
+  // "Ask before applying": a suggested calorie change waits for Keep or Apply on the 2-week review.
+  const reviewKey = cycleOf(input.profile.programStart, input.today).start;
+  const decided = input.profile.kcalReview?.key === reviewKey ? input.profile.kcalReview : null;
+  const pendingKcalChange = review.kcalChange && input.profile.askBeforeChanges && !decided ? review.kcalChange : 0;
+  const appliedChange = review.kcalChange && (!input.profile.askBeforeChanges || decided?.accepted) ? review.kcalChange : 0;
+  const baseKcal = maintenance ? Math.round(energy.tdee / 10) * 10 : energy.targetKcal + appliedChange;
   if (maintenance) decisions.push({ ruleId: 'nutrition.dietBreak', tier: 6, date: input.today, explanation: `Diet break until ${input.profile.maintenanceUntil}: eating at maintenance (${Math.round(energy.tdee)} kcal).` });
   const plateaus = plateauOffers(ctx.lifts, ctx.deload || (ctx.load.ratio ?? 0) > 1.3);
   decisions.push(...coachingDecisions(input, plateaus));
@@ -288,6 +297,8 @@ export function runEngine(input: EngineInput): EngineOutput {
     load: ctx.load,
     energy,
     review,
+    pendingKcalChange,
+    reviewKey,
     testWeek: ctx.testWeek,
     maintenance,
     plateaus,

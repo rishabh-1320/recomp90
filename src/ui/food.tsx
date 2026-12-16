@@ -1,58 +1,53 @@
 import { useMemo, useState } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
+import { Pressable, Text, TextInput, View } from 'react-native';
 import { allowedFood, macrosFor, gramsOf, portionText, searchFoods, unitOf, FOOD_LIST, type DietMode, type Food, type Macros } from '@/engine';
-import { Chip, Row, Stepper, T } from './kit';
+import { Chip, Meter as KitMeter, Sep, Stepper, T } from './kit';
+import { Icon } from './icons';
 import { C, F, S } from './theme';
 
-/** Labelled meter: "Protein 118 / 155 g · 37 g to go". */
-export function Meter({ label, value, target, unit, color, overColor }: { label: string; value: number; target: number; unit: string; color: string; overColor?: string }) {
-  const pct = Math.min(1, target > 0 ? value / target : 0);
+/** Labelled meter with a "37 g to go" note. */
+export function Meter({ label, value, target, unit, color, overColor, note }: { label: string; value: number; target: number; unit: string; color: string; overColor?: string; note?: string }) {
   const left = Math.round(target - value);
   const over = left < 0;
   return (
-    <View style={{ gap: 6 }}>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <T k="small" style={{ fontFamily: F.semi }}>{label}</T>
-        <T k="small" style={{ fontFamily: F.head }}>
-          {Math.round(value)}
-          <T k="small" color={C.muted}> / {target} {unit}</T>
-        </T>
-      </Row>
-      <View style={{ height: 10, backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 5, overflow: 'hidden' }}>
-        <View style={{ width: `${pct * 100}%`, height: 10, borderRadius: 5, backgroundColor: over && overColor ? overColor : color }} />
-      </View>
-      <T k="muted" style={{ fontSize: 13 }}>{over ? `${-left} ${unit} over` : left === 0 ? 'On target' : `${left} ${unit} to go`}</T>
-    </View>
+    <KitMeter
+      label={label}
+      value={Math.round(value)}
+      target={target}
+      unit={unit}
+      color={over && overColor ? overColor : color}
+      note={note ?? (over ? `${-left} ${unit} over` : left === 0 ? 'On target' : `${left} ${unit} to go`)}
+      noteColor={over && overColor ? overColor : undefined}
+    />
   );
 }
 
 export function MacroLine({ m, big }: { m: Macros; big?: boolean }) {
-  const cell = (label: string, v: string, color: string) => (
-    <View style={{ flex: 1, alignItems: 'center', gap: 2 }}>
-      <T style={{ fontFamily: F.head, fontSize: big ? 22 : 16 }} color={color}>{v}</T>
-      <T k="muted" style={{ fontSize: 13 }}>{label}</T>
+  const cell = (label: string, v: string, unit: string, color: string) => (
+    <View style={{ flex: 1, gap: 2 }}>
+      <Text style={{ color: C.muted, fontSize: 12, fontFamily: F.medium }}>{label}</Text>
+      <Text style={{ fontFamily: F.head, fontSize: big ? 22 : 17, color }}>
+        {v}
+        <Text style={{ fontFamily: F.body, fontSize: 12, color: C.muted }}> {unit}</Text>
+      </Text>
     </View>
   );
   return (
-    <Row gap={S.xs}>
-      {cell('Calories', String(Math.round(m.kcal)), C.violet)}
-      {cell('Protein', `${Math.round(m.protein)} g`, C.accent)}
-      {cell('Carbs', `${Math.round(m.carbs)} g`, C.text)}
-      {cell('Fat', `${Math.round(m.fat)} g`, C.text)}
-    </Row>
+    <View style={{ flexDirection: 'row', gap: S.sm }}>
+      {cell('Calories', String(Math.round(m.kcal)), 'kcal', C.text)}
+      {cell('Protein', String(Math.round(m.protein)), 'g', C.accent)}
+      {cell('Carbs', String(Math.round(m.carbs)), 'g', C.text)}
+      {cell('Fat', String(Math.round(m.fat)), 'g', C.text)}
+    </View>
   );
 }
 
-export function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (s: string) => void; placeholder: string }) {
+export function SearchBox({ value, onChange, placeholder, autoFocus }: { value: string; onChange: (s: string) => void; placeholder: string; autoFocus?: boolean }) {
   return (
-    <TextInput
-      value={value}
-      onChangeText={onChange}
-      placeholder={placeholder}
-      placeholderTextColor={C.dim}
-      autoCorrect={false}
-      style={{ color: C.text, fontFamily: F.body, fontSize: 16, backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 14, borderWidth: 1, borderColor: C.controlBorder, paddingHorizontal: 14, paddingVertical: 12 }}
-    />
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, height: 48, borderRadius: 24, paddingHorizontal: 16, backgroundColor: C.pill, borderWidth: 1, borderColor: C.pillBorder }}>
+      <Icon name="search" size={18} color={C.muted} />
+      <TextInput value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={C.muted} autoCorrect={false} autoFocus={autoFocus} style={{ flex: 1, color: C.text, fontFamily: F.body, fontSize: 15 }} />
+    </View>
   );
 }
 
@@ -65,23 +60,27 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number]['id'];
 
+const CAT_NAME: Record<string, string> = { home: 'Home food', basic: 'Home food', restaurant: 'Restaurant', packaged: 'Packaged', recipe: 'My meal' };
+
+/** One food in a list: name, "Home food · per katori", protein on the right. */
 export function FoodRow({ food, sub, onPress, right }: { food: Food; sub?: string; onPress: () => void; right?: string }) {
-  const m = macrosFor(food, food.amount * food.units[0].grams);
+  const u = food.units[0];
+  const m = macrosFor(food, food.amount * u.grams);
+  const per = u.id === 'g' || u.id === 'ml' ? `per 100 ${u.id}` : `per ${u.label.replace(/s$/, '').replace(/ \(.*\)/, '').toLowerCase()}`;
+  const per1 = u.id === 'g' || u.id === 'ml' ? macrosFor(food, 100) : macrosFor(food, u.grams);
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ paddingVertical: 10, borderTopWidth: 1, borderTopColor: C.border, opacity: pressed ? 0.6 : 1 })}>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <View style={{ flex: 1 }}>
-          <T>{food.name}</T>
-          <T k="muted" style={{ fontSize: 13 }}>{sub ?? `${portionText(food, food.amount, food.units[0].id)} · ${m.kcal} kcal · ${m.protein} g protein`}</T>
-        </View>
-        <T color={C.accent} style={{ fontFamily: F.head, fontSize: 22 }}>{right ?? '+'}</T>
-      </Row>
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 8, opacity: pressed ? 0.6 : 1 })}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={{ color: C.text, fontSize: 15, fontFamily: F.medium }}>{food.name}</Text>
+        <Text style={{ color: C.muted, fontSize: 13, fontFamily: F.body }}>{sub ?? `${CAT_NAME[food.cat] ?? 'Food'} · ${per} · ${Math.round(per1.kcal)} kcal`}</Text>
+      </View>
+      <Text style={{ color: C.accent, fontFamily: F.head, fontSize: 15 }}>{right ?? `${Math.round(sub ? m.protein : per1.protein)} g`}</Text>
     </Pressable>
   );
 }
 
-/** Search with category tabs, recent foods and My meals (stories F3, F5). */
-export function FoodPicker({ onPick, mode, recipes, recent, onNewRecipe }: { onPick: (food: Food, amount?: number, unit?: string) => void; mode: DietMode; recipes: Food[]; recent: { food: Food; amount: number; unit: string }[]; onNewRecipe?: () => void }) {
+/** Search with category tabs, recent foods and My meals. */
+export function FoodPicker({ onPick, mode, recipes, recent, onNewRecipe, autoFocus }: { onPick: (food: Food, amount?: number, unit?: string) => void; mode: DietMode; recipes: Food[]; recent: { food: Food; amount: number; unit: string }[]; onNewRecipe?: () => void; autoFocus?: boolean }) {
   const [q, setQ] = useState('');
   const [tab, setTab] = useState<Tab>('all');
   const pool = useMemo(() => {
@@ -91,25 +90,28 @@ export function FoodPicker({ onPick, mode, recipes, recent, onNewRecipe }: { onP
   const results = useMemo(() => searchFoods(q, pool).slice(0, 40), [q, pool]);
   const showRecent = !q && tab === 'all' && recent.length > 0;
   return (
-    <View style={{ gap: S.sm }}>
-      <SearchBox value={q} onChange={setQ} placeholder={`Search ${FOOD_LIST.length}+ Indian foods: dal, roti, paneer…`} />
-      <Row style={{ flexWrap: 'wrap' }} gap={S.xs}>
+    <View style={{ gap: S.md }}>
+      <SearchBox value={q} onChange={setQ} placeholder={`Search ${FOOD_LIST.length}+ foods`} autoFocus={autoFocus} />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
         {TABS.map((t) => (
           <Chip key={t.id} label={t.label} selected={tab === t.id} onPress={() => setTab(t.id)} />
         ))}
-      </Row>
+      </View>
       {showRecent ? (
         <View>
           <T k="label">Recent</T>
-          {recent.slice(0, 6).map((r) => (
-            <FoodRow key={`r-${r.food.id}`} food={r.food} sub={`${portionText(r.food, r.amount, r.unit)} · ${macrosFor(r.food, gramsOf(r.food, r.amount, r.unit)).kcal} kcal`} onPress={() => onPick(r.food, r.amount, r.unit)} />
+          {recent.slice(0, 5).map((r, i) => (
+            <View key={`r-${r.food.id}`}>
+              {i ? <Sep /> : null}
+              <FoodRow food={r.food} sub={`${portionText(r.food, r.amount, r.unit)} · ${macrosFor(r.food, gramsOf(r.food, r.amount, r.unit)).kcal} kcal`} onPress={() => onPick(r.food, r.amount, r.unit)} />
+            </View>
           ))}
           <View style={{ height: S.sm }} />
           <T k="label">All foods</T>
         </View>
       ) : null}
       {tab === 'mine' && recipes.length === 0 ? <T k="muted">No saved meals yet. Save a recipe once, then log it in one tap.</T> : null}
-      {tab === 'mine' && onNewRecipe ? <Chip label="+ Create a recipe" onPress={onNewRecipe} /> : null}
+      {tab === 'mine' && onNewRecipe ? <Chip label="+ New recipe" onPress={onNewRecipe} /> : null}
       <View>
         {results.map((f) => (
           <FoodRow key={f.id} food={f} onPress={() => onPick(f)} />
@@ -124,34 +126,53 @@ export function stepFor(unitId: string): number {
   return unitId === 'g' || unitId === 'ml' ? 10 : 0.5;
 }
 
-/** Amount + unit with gram equivalents and live macros (story F3). */
+/** Unit picker list: "Pieces · 1 piece ≈ 30 g". */
+export function UnitList({ food, unit, onPick }: { food: Food; unit: string; onPick: (unitId: string) => void }) {
+  return (
+    <View>
+      {food.units.map((x, i) => {
+        const on = x.id === unit;
+        return (
+          <View key={x.id}>
+            {i ? <Sep /> : null}
+            <Pressable accessibilityRole="button" onPress={() => onPick(x.id)} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 54, gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: C.text, fontSize: 15, fontFamily: F.medium }}>{x.label}</Text>
+                <Text style={{ color: C.muted, fontSize: 13, fontFamily: F.body }}>{x.id === 'g' || x.id === 'ml' ? 'Weigh it' : `1 ${x.label.replace(/s$/, '').replace(/ \(.*\)/, '').toLowerCase()} ≈ ${Math.round(x.grams)} g`}</Text>
+              </View>
+              {on ? <Icon name="check" size={18} color={C.accent} /> : null}
+            </Pressable>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Amount + unit with gram equivalents and live macros. */
 export function AmountEditor({ food, amount, unit, onChange }: { food: Food; amount: number; unit: string; onChange: (amount: number, unit: string) => void }) {
   const u = unitOf(food, unit);
   const m = macrosFor(food, gramsOf(food, amount, unit));
+  const switchUnit = (id: string) => {
+    if (id === u.id) return;
+    const x = unitOf(food, id);
+    const g = amount * u.grams;
+    const step = stepFor(x.id);
+    onChange(Math.max(step, Math.round(g / x.grams / step) * step), x.id);
+  };
   return (
-    <View style={{ gap: S.sm }}>
-      <Row style={{ justifyContent: 'space-between' }}>
+    <View style={{ gap: S.md }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         <T k="label">Amount</T>
         {u.id !== 'g' && u.id !== 'ml' ? <T k="muted">= {Math.round(amount * u.grams)} g</T> : null}
-      </Row>
+      </View>
       <Stepper value={amount} step={stepFor(u.id)} min={stepFor(u.id)} onChange={(v) => onChange(v, u.id)} big />
       <T k="label">Unit</T>
-      <Row style={{ flexWrap: 'wrap' }} gap={S.xs}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
         {food.units.map((x) => (
-          <Chip
-            key={x.id}
-            label={x.id === 'g' || x.id === 'ml' ? x.label : `${x.label} · ${Math.round(x.grams)} g`}
-            selected={x.id === u.id}
-            onPress={() => {
-              if (x.id === u.id) return;
-              // Keep the same grams when switching units.
-              const g = amount * u.grams;
-              const step = stepFor(x.id);
-              onChange(Math.max(step, Math.round(g / x.grams / step) * step), x.id);
-            }}
-          />
+          <Chip key={x.id} label={x.label} selected={x.id === u.id} onPress={() => switchUnit(x.id)} />
         ))}
-      </Row>
+      </View>
       <MacroLine m={m} big />
     </View>
   );

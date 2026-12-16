@@ -142,6 +142,10 @@ export interface Profile {
   maintenanceUntil?: ISODate;
   /** Coach mode chosen by the user (Normal when unset or past the end date). */
   mode?: { kind: 'travel' | 'sick' | 'deload'; until: ISODate };
+  /** Coach changes wait for a Keep / Apply answer. */
+  askBeforeChanges?: boolean;
+  /** Answer to the current 2-week calorie review. */
+  kcalReview?: { key: ISODate; accepted: boolean };
   /** Deload mode: forces a deload week until this date. */
   deloadUntil?: ISODate;
 }

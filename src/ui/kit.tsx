@@ -371,6 +371,28 @@ export function Q({ children, sub }: { children: string; sub?: string }) {
   );
 }
 
+/** Dropdown field: label above, value in a glass box with a chevron. */
+export function Field({ label, value, placeholder, onPress, flex }: { label: string; value?: string; placeholder?: string; onPress: () => void; flex?: number }) {
+  return (
+    <View style={{ gap: 6, flex }}>
+      <Text style={{ color: C.muted, fontSize: 13, fontFamily: F.medium }}>{label}</Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${value ?? placeholder ?? ''}`}
+        onPress={() => {
+          tap();
+          onPress();
+        }}
+        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 52, borderRadius: 18, paddingHorizontal: 16, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: C.pillBorder, opacity: pressed ? 0.75 : 1 })}>
+        <Text numberOfLines={1} style={{ flex: 1, color: value ? C.text : C.muted, fontSize: 15, fontFamily: value ? F.semi : F.body }}>
+          {value ?? placeholder}
+        </Text>
+        <Icon name="down" size={16} color={C.muted} />
+      </Pressable>
+    </View>
+  );
+}
+
 /** Small stat tile: big number, unit, label under. */
 export function Stat({ label, value, unit, color, note }: { label: string; value: string | number; unit?: string; color?: string; note?: string }) {
   return (

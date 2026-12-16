@@ -81,6 +81,8 @@ export interface Recipe {
   ingredients: { foodId: string; amount: number; unit: string }[];
   makes: number;
   unitLabel: string;
+  /** Single food: values per serving typed in by hand (no ingredients). */
+  custom?: { kcal: number; protein: number; carbs: number; fat: number; grams: number };
 }
 
 let recipeCache: Record<string, Food> = {};
@@ -89,6 +91,21 @@ let recipeCache: Record<string, Food> = {};
 export function recipeToFood(r: Recipe, lookup: (id: string) => Food | undefined = (id) => FOOD_DB[id]): Food {
   let grams = 0;
   const t: Macros = { kcal: 0, protein: 0, carbs: 0, fat: 0, fibre: 0 };
+  if (r.custom) {
+    const c = r.custom;
+    const g = Math.max(1, c.grams);
+    const k = 100 / g;
+    return {
+      id: r.id,
+      name: r.name,
+      cat: 'mine',
+      diet: 'veg',
+      role: 'dish',
+      per100: { kcal: c.kcal * k, p: c.protein * k, c: c.carbs * k, f: c.fat * k, fib: 0 },
+      units: [{ id: 'serving', label: r.unitLabel || 'Serving', grams: g }, { id: 'g', label: 'Grams', grams: 1 }],
+      amount: 1,
+    };
+  }
   for (const i of r.ingredients) {
     const f = lookup(i.foodId);
     if (!f) continue;
