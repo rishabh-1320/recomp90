@@ -236,6 +236,9 @@ export type DayTag = 'travel' | 'sick' | 'sickBelowNeck' | 'workStress' | 'lateN
 export interface DailyCheckIn {
   date: ISODate;
   weightKg?: number;
+  /** Where the weight came from (scale sync or typed in) and when. */
+  weightSource?: 'scale' | 'manual';
+  weighTime?: string;
   sleepHours?: number;
   restingHr?: number;
   /** Daily steps (Health Connect). */

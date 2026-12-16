@@ -7,7 +7,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 import type { Measurement } from '@/engine';
 import { allMeasurements, saveMeasurement, today } from '@/data/repo';
 import { useEngine } from '@/state/engine';
-import { Btn, Card, NumInput, Row, Screen, T } from '@/ui/kit';
+import { Btn, Card, NumInput, PageHeader, Row, Screen, T, Title } from '@/ui/kit';
 import { C, S } from '@/ui/theme';
 import { dayMonth } from '@/ui/format';
 
@@ -104,21 +104,18 @@ export default function MeasureScreen() {
     .filter((x) => x.first != null && x.latest != null && all.filter((m) => m[x.f.key] != null).length > 1);
 
   return (
-    <Screen edges={['bottom']}>
-      <T k="muted">Weekly: waist on Monday, fasted. Full set + photos every 2 weeks and in test weeks. Same light, same pose.</T>
+    <Screen header={<PageHeader over={dayMonth(date)} />} footer={<Btn title="Done" onPress={() => router.back()} />}>
+      <Title eyebrow="Waist weekly · full set every 2 weeks" title="Measure" sub="Monday, fasted. Same light, same pose for photos." />
 
-      <Card>
-        <T k="label">Measurements · {dayMonth(date)}</T>
+      <Card title="Measurements">
         {BODY.map(row)}
       </Card>
 
-      <Card>
-        <T k="label">Benchmarks (Day 1 and test weeks)</T>
+      <Card title="Benchmarks" link="Day 1 and test weeks">
         {BENCH.map(row)}
       </Card>
 
-      <Card>
-        <T k="label">Progress photos</T>
+      <Card title="Progress photos">
         <T k="muted">Stored only in this app on your phone. Not in backups.</T>
         <Row>
           <Btn small title="Take photo" onPress={() => addPhoto(true)} />
@@ -134,8 +131,7 @@ export default function MeasureScreen() {
       </Card>
 
       {compare.length || lastPhotos ? (
-        <Card accent={C.blue}>
-          <T k="h3">Day 1 vs now</T>
+        <Card accent={C.blue} title="Day 1 vs now">
           {compare.map(({ f, first, latest }) => {
             const d = Math.round((latest! - first!) * 10) / 10;
             const good = d === 0 ? null : LOWER_BETTER.has(f.key) ? d < 0 : d > 0;
@@ -159,7 +155,6 @@ export default function MeasureScreen() {
         </Card>
       ) : null}
 
-      <Btn kind="ghost" title="Done" onPress={() => router.back()} />
     </Screen>
   );
 }

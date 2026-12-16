@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { addDays, toLocalISO, type ISODate, type RunType } from '@/engine';
+import { addDays, toLocalISO, type DailyCheckIn, type ISODate, type RunType } from '@/engine';
 import { getCheckIn, getFlag, saveCheckIn, saveRun, setFlag, today } from '@/data/repo';
 
 /**
@@ -90,7 +90,7 @@ export async function syncHealth(db: SQLiteDatabase, days = 7): Promise<SyncResu
   for (let i = days - 1; i >= 0; i--) {
     const date = addDays(end, -i);
     const prev = (await getCheckIn(db, date)) ?? { date };
-    const patch: Record<string, number> = {};
+    const patch: Partial<DailyCheckIn> = {};
     const range = dayRange(date);
 
     try {
@@ -119,6 +119,8 @@ export async function syncHealth(db: SQLiteDatabase, days = 7): Promise<SyncResu
       // First weigh-in of the day (the fasted morning one).
       if (records.length && prev.weightKg == null) {
         patch.weightKg = Math.round(records[0].weight.inKilograms * 10) / 10;
+        patch.weightSource = 'scale';
+        patch.weighTime = records[0].time;
       }
     } catch {}
 
