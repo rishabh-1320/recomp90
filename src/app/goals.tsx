@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { TextInput, View } from 'react-native';
-import { router, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { addDays, adjustGoal, evaluateGoal, personalGoal, type Goal } from '@/engine';
 import { getGoalCycle, recentDecisions, saveGoalCycle, type GoalCycleRecord } from '@/data/repo';

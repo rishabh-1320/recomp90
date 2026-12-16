@@ -71,7 +71,12 @@ export function Icon({ name, size = 22, color = C.text, stroke = 1.8 }: { name: 
           </>
         );
       case 'progress':
-        return <Polyline points="3,17 9,11 13,14 21,6 M15,6 21,6 21,12" {...p} />;
+        return (
+          <>
+            <Polyline points="3,17 9,11 13,14 21,6" {...p} />
+            <Polyline points="15,6 21,6 21,12" {...p} />
+          </>
+        );
       case 'coach':
         return (
           <>

@@ -1,32 +1,27 @@
-import { View } from 'react-native';
+import { Text, View, type ViewStyle } from 'react-native';
 import { router } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
-import { setFlag } from '@/data/repo';
-import { Btn, Screen, T } from '@/ui/kit';
-import { C, S } from '@/ui/theme';
+import { Btn, Screen } from '@/ui/kit';
+import { C, F, G } from '@/ui/theme';
 
+/** First open: brand screen. Get started or restore a backup. */
 export default function WelcomeScreen() {
-  const db = useSQLiteContext();
   return (
     <Screen
-      edges={['top', 'bottom']}
+      scroll={false}
       footer={
-        <View style={{ gap: S.sm }}>
-          <Btn
-            title="Get started"
-            onPress={async () => {
-              await setFlag(db, 'welcomeDone', '1');
-              router.replace('/');
-            }}
-          />
+        <View style={{ gap: 10 }}>
+          <Btn title="Get started" onPress={() => router.push('/setup')} />
           <Btn kind="ghost" title="I have a backup" onPress={() => router.push({ pathname: '/restore', params: { fresh: '1' } })} />
         </View>
       }>
-      <View style={{ marginTop: 80, gap: S.md }}>
-        <T k="label" color={C.accent}>Recomp90</T>
-        <T k="display" style={{ fontSize: 40, lineHeight: 46 }}>Your coach, on your phone.</T>
-        <T k="muted">Gym, runs and food in one plan that adjusts to you. No account. Everything stays on this phone.</T>
-        <T k="muted">New phone? Tap I have a backup to bring your data back.</T>
+      <View style={{ flex: 1, justifyContent: 'center', gap: 18, paddingHorizontal: 8 }}>
+        <View style={[{ width: 72, height: 72, borderRadius: 24, alignItems: 'center', justifyContent: 'center' }, { experimental_backgroundImage: G.hero } as ViewStyle]}>
+          <Text style={{ color: C.text, fontFamily: F.head, fontSize: 26 }}>90</Text>
+        </View>
+        <Text style={{ color: C.tealLight, fontFamily: F.semi, fontSize: 13, letterSpacing: 2 }}>RECOMP90</Text>
+        <Text style={{ color: C.text, fontFamily: F.head, fontSize: 44, lineHeight: 50, letterSpacing: -1.5 }}>Leaner, stronger, fitter.</Text>
+        <Text style={{ color: C.soft, fontFamily: F.body, fontSize: 16, lineHeight: 24 }}>Training, food and recovery in one plan that adapts to you every week.</Text>
+        <Text style={{ color: C.muted, fontFamily: F.body, fontSize: 13, lineHeight: 19 }}>No account. Everything stays on this phone.</Text>
       </View>
     </Screen>
   );

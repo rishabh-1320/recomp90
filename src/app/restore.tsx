@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Pressable, View } from 'react-native';
+import { Alert, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { importAll, RESTORE_PARTS, summarize, type Backup, type BackupSummary } from '@/data/backup';
@@ -7,9 +7,9 @@ import { formatBytes } from '@/data/backupPlan';
 import { getFlag } from '@/data/repo';
 import { chooseBackupFolder, folderBackups, logRestore, pickBackupFile, readBackup, safetySnapshot, snapshotFile, syncTaskRegistration, type FolderFile } from '@/integrations/autobackup';
 import { useEngine } from '@/state/engine';
-import { Btn, Card, ProgressBar, Row, Screen, T } from '@/ui/kit';
+import { Btn, Card, Hero, ListRow, Meter, Num, PageHeader, Screen, Sep, T, Title } from '@/ui/kit';
 import { dayMonth, whenLabel } from '@/ui/format';
-import { C, F, S } from '@/ui/theme';
+import { C } from '@/ui/theme';
 
 type Step =
   | { k: 'pick' }
@@ -84,21 +84,21 @@ export default function RestoreScreen() {
 
   if (step.k === 'checking') {
     return (
-      <Screen edges={['bottom']}>
-        <T k="h2">Checking file…</T>
-        <T k="muted">{step.name}</T>
+      <Screen header={<PageHeader />}>
+        <Title eyebrow={step.name} title="Checking file…" />
       </Screen>
     );
   }
 
   if (step.k === 'bad') {
     return (
-      <Screen edges={['bottom']} footer={<Btn title="Pick another file" onPress={() => setStep({ k: 'pick' })} />}>
-        <Card accent={C.red}>
-          <T k="h3" color={C.red}>Can&apos;t use this file</T>
-          <T>{step.reason}</T>
-          <T k="muted">{step.name}</T>
-        </Card>
+      <Screen header={<PageHeader />} footer={<Btn title="Pick another file" onPress={() => setStep({ k: 'pick' })} />}>
+        <Title title="Restore" />
+        <Hero tone="warn" eyebrow="Can't use this file" sub={step.reason}>
+          <T k="small" color={C.muted}>
+            {step.name}
+          </T>
+        </Hero>
       </Screen>
     );
   }
@@ -106,30 +106,31 @@ export default function RestoreScreen() {
   if (step.k === 'preview') {
     const s = step.sum;
     const rows: [string, string][] = [
-      ['Days logged', String(s.days)],
       ['Workouts', String(s.workouts)],
       ['Runs', String(s.runs)],
       ['Meals', String(s.meals)],
       ['Weigh-ins', String(s.weighIns)],
-      ['Plan and settings history', `${s.settingsVersions} version${s.settingsVersions === 1 ? '' : 's'}`],
+      ['Settings history', `${s.settingsVersions} change${s.settingsVersions === 1 ? '' : 's'}`],
+      ['Photos', 'Not in backup · stay on old phone'],
     ];
     return (
-      <Screen edges={['bottom']} footer={<Btn title="Restore" onPress={() => restore(step)} />}>
-        <T k="label">Backup from {whenLabel(s.exportedAt)}</T>
-        <Card accent={C.accent}>
-          <T k="h3" color={C.accent}>Looks good</T>
-          {s.firstDay && s.lastDay ? <T k="muted">Covers {dayMonth(s.firstDay)} to {dayMonth(s.lastDay)}.</T> : <T k="muted">This backup has no logs yet.</T>}
-          {rows.map(([a, b]) => (
-            <Row key={a} style={{ justifyContent: 'space-between' }}>
-              <T>{a}</T>
-              <T style={{ fontFamily: F.head }}>{b}</T>
-            </Row>
+      <Screen header={<PageHeader over={whenLabel(s.exportedAt)} />} footer={<Btn title="Restore" onPress={() => restore(step)} />}>
+        <Title eyebrow="Looks good" title="Restore this backup?" />
+        <Hero eyebrow="Days logged">
+          <Num value={String(s.days)} unit={s.firstDay && s.lastDay ? `${dayMonth(s.firstDay)} – ${dayMonth(s.lastDay)}` : 'no logs yet'} size={34} />
+        </Hero>
+        <Card pad={false}>
+          {rows.map(([a, b], i) => (
+            <View key={a}>
+              {i ? <Sep /> : null}
+              <ListRow title={a} right={b} rightColor={a === 'Photos' ? C.muted : C.text} />
+            </View>
           ))}
-          <T k="muted">Photos are not in the backup. They stay in your phone&apos;s gallery.</T>
         </Card>
         <Card accent={C.yellow}>
-          <T k="h3">This replaces everything on this phone</T>
-          <T k="muted">A copy of what is on this phone now is saved first, so you can undo.</T>
+          <T k="small" color={C.soft}>
+            This replaces everything on this phone. A copy of what is here now is saved first, so you can undo.
+          </T>
         </Card>
         <Btn kind="ghost" title="Pick another file" onPress={() => setStep({ k: 'pick' })} />
       </Screen>
@@ -138,34 +139,32 @@ export default function RestoreScreen() {
 
   if (step.k === 'restoring') {
     return (
-      <Screen edges={['bottom']}>
-        <T k="h2">Restoring…</T>
-        <T k="muted">Keep the app open. This takes a few seconds.</T>
-        <ProgressBar progress={(step.part + 1) / RESTORE_PARTS.length} />
-        {RESTORE_PARTS.map((p, i) => (
-          <Row key={p.label}>
-            <T style={{ width: 24 }} color={i < step.part ? C.accent : i === step.part ? C.text : C.dim}>
-              {i < step.part ? '✓' : i === step.part ? '●' : '○'}
-            </T>
-            <T color={i <= step.part ? C.text : C.dim}>{p.label}</T>
-          </Row>
-        ))}
+      <Screen>
+        <Title eyebrow="Moving your data" title="Restoring" sub="Keep the app open. This takes a few seconds." />
+        <Card>
+          <Meter label="Parts" value={Math.min(step.part + 1, RESTORE_PARTS.length)} target={RESTORE_PARTS.length} unit="parts" color={C.accent} fmt={(v) => String(v)} />
+        </Card>
+        <Card pad={false}>
+          {RESTORE_PARTS.map((p, i) => (
+            <View key={p.label}>
+              {i ? <Sep /> : null}
+              <ListRow icon={i < step.part ? 'check' : i === step.part ? 'refresh' : 'clock'} iconColor={i < step.part ? C.accent : i === step.part ? C.text : C.muted} title={p.label} />
+            </View>
+          ))}
+        </Card>
       </Screen>
     );
   }
 
   if (step.k === 'done') {
     return (
-      <Screen edges={['bottom']} footer={<Btn title="Go to Today" onPress={() => router.replace('/')} />}>
-        <T k="h1">Welcome back</T>
-        <T>
-          {step.sum.days} days of logs restored: {step.sum.workouts} workouts, {step.sum.meals} meals, {step.sum.weighIns} weigh-ins.
-        </T>
+      <Screen footer={<Btn title="Go to Today" onPress={() => router.replace('/')} />}>
+        <Hero eyebrow="Restored" title="Welcome back" sub={`${step.sum.days} days back: ${step.sum.workouts} workouts, ${step.sum.meals} meals, ${step.sum.weighIns} weigh-ins. Nothing lost.`} />
         {needs.folder || needs.health ? (
-          <Card>
-            <T k="label">Two things to set again on this phone</T>
-            {needs.folder ? <Btn kind="secondary" title="Turn on nightly backup" onPress={() => router.push('/backup')} /> : null}
-            {needs.health ? <Btn kind="secondary" title="Reconnect Health Connect" onPress={() => router.push('/devices')} /> : null}
+          <Card pad={false}>
+            {needs.health ? <ListRow icon="link" title="Reconnect Health Connect" sub="Needed on a new phone" onPress={() => router.push('/devices')} /> : null}
+            {needs.health && needs.folder ? <Sep /> : null}
+            {needs.folder ? <ListRow icon="folder" title="Backup folder" sub="Pick again on this phone" onPress={() => router.push('/backup')} /> : null}
           </Card>
         ) : null}
       </Screen>
@@ -174,47 +173,41 @@ export default function RestoreScreen() {
 
   // Pick.
   return (
-    <Screen edges={['bottom']}>
-      <T k="h1">Restore a backup</T>
-      <T k="muted">Pick a Recomp90 backup file. You&apos;ll see what&apos;s in it before anything changes.</T>
-
+    <Screen header={<PageHeader />} footer={<Btn kind="secondary" icon="folder" title="Choose a file (Drive, Downloads…)" onPress={pickFile} />}>
+      <Title title="Restore" sub="Pick the newest. You'll see what's in it before anything changes." />
       {dir ? (
-        <Card>
-          <T k="label">In your backup folder</T>
-          {files.length === 0 ? <T k="muted">No backup files found there.</T> : null}
-          {files.slice(0, 12).map((f) => (
-            <Pressable key={f.uri} accessibilityRole="button" onPress={() => check(f.uri, f.name)} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, paddingVertical: S.sm, borderTopWidth: 1, borderTopColor: C.border })}>
-              <Row style={{ justifyContent: 'space-between' }}>
-                <View style={{ flex: 1 }}>
-                  <T>{f.modified ? whenLabel(new Date(f.modified).toISOString()) : f.name}</T>
-                  <T k="muted">
-                    {f.weekly ? 'Weekly copy' : 'Backup'}
-                    {f.size ? ` · ${formatBytes(f.size)}` : ''}
-                  </T>
-                </View>
-                <T color={C.muted}>›</T>
-              </Row>
-            </Pressable>
+        <Card title="In your backup folder" pad={false}>
+          {files.length === 0 ? (
+            <View style={{ paddingHorizontal: 20, paddingBottom: 12 }}>
+              <T k="muted">No backup files found there.</T>
+            </View>
+          ) : null}
+          {files.slice(0, 12).map((f, i) => (
+            <View key={f.uri}>
+              {i ? <Sep /> : null}
+              <ListRow title={f.name} sub={`${f.modified ? whenLabel(new Date(f.modified).toISOString()) : f.weekly ? 'Weekly copy' : 'Backup'}${f.size ? ` · ${formatBytes(f.size)}` : ''}`} onPress={() => check(f.uri, f.name)} />
+            </View>
           ))}
         </Card>
       ) : (
-        <Card>
-          <T k="label">Backup folder</T>
-          <T k="muted">On a new phone? Pick the folder that has your Recomp90 backups, for example Downloads › Recomp90.</T>
+        <Card title="Backup folder">
+          <T k="small" color={C.muted}>
+            On a new phone? Pick the folder with your Recomp90 backups, for example Downloads › Recomp90.
+          </T>
           <Btn kind="secondary" title="Pick backup folder" onPress={pickFolder} />
         </Card>
       )}
-
-      <Btn kind="secondary" title="Choose a file (Drive, Downloads, WhatsApp…)" onPress={pickFile} />
-
       {hasSnapshot ? (
-        <Card>
-          <T k="label">Undo last restore</T>
-          <T k="muted">Go back to the data that was on this phone before the last restore.</T>
-          <Btn kind="ghost" title="Use the copy from before restore" onPress={() => {
-            const f = snapshotFile();
-            if (f) check(f.uri, 'Before last restore');
-          }} />
+        <Card pad={false}>
+          <ListRow
+            icon="refresh"
+            title="Undo last restore"
+            sub="Go back to the data from before the last restore"
+            onPress={() => {
+              const f = snapshotFile();
+              if (f) check(f.uri, 'Before last restore');
+            }}
+          />
         </Card>
       ) : null}
     </Screen>

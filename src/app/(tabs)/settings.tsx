@@ -10,7 +10,7 @@ import { useEngine } from '@/state/engine';
 import { loadCoachLog, type Entry } from '@/state/coachlog';
 import { currentMode, MODE_INFO, setMode, type ModeKind } from '@/state/modes';
 import { Btn, Card, ErrorState, Hero, ListRow, Loading, Num, Screen, Seg, Sep, T, TopBar } from '@/ui/kit';
-import { agoLabel, dayMonth } from '@/ui/format';
+import { dayMonth, whenLabel } from '@/ui/format';
 import { C } from '@/ui/theme';
 
 const hm = (iso: string) => {
@@ -68,7 +68,7 @@ export default function CoachHome() {
     setLog(await loadCoachLog(db, 60));
   };
 
-  const backupSub = !backup || backup.state === 'off' ? 'Not set up' : backup.state === 'failed' ? 'Last backup failed' : backup.lastOk ? `${agoLabel(backup.lastOk.at, Date.now())}` : 'No backup yet';
+  const backupSub = !backup || backup.state === 'off' ? 'Not set up' : backup.state === 'failed' ? 'Last backup failed' : backup.lastOk ? whenLabel(backup.lastOk.at) : 'No backup yet';
 
   return (
     <Screen tabs>
