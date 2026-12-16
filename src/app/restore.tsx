@@ -165,7 +165,7 @@ export default function RestoreScreen() {
           <Card>
             <T k="label">Two things to set again on this phone</T>
             {needs.folder ? <Btn kind="secondary" title="Turn on nightly backup" onPress={() => router.push('/backup')} /> : null}
-            {needs.health ? <Btn kind="secondary" title="Reconnect Health Connect" onPress={() => router.push('/connections')} /> : null}
+            {needs.health ? <Btn kind="secondary" title="Reconnect Health Connect" onPress={() => router.push('/devices')} /> : null}
           </Card>
         ) : null}
       </Screen>

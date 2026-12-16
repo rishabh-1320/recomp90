@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { EXERCISES, planSession, type EngineInput, type ISODate, type PlannedSession, type TemplateId } from '@/engine';
-import { getCheckIn, startSession, type Variant } from '@/data/repo';
+import { getCheckIn, getParams, recordDecisions, startSession, type Variant } from '@/data/repo';
 import { travelSwaps } from './modes';
 
 export type Version = 'full' | 'short' | 'evening';
@@ -18,5 +18,9 @@ export function sessionFor(input: EngineInput, date: ISODate, templateId: Templa
 
 export async function begin(db: SQLiteDatabase, plan: PlannedSession, variant: Variant): Promise<string> {
   const ci = await getCheckIn(db, plan.date);
+  try {
+    // Coach log: progression and recovery choices for this session.
+    await recordDecisions(db, plan.decisions.filter((d) => d.tier <= 5), (await getParams(db)).version);
+  } catch {}
   return startSession(db, plan, variant, ci ? { rating: ci.readiness, sleepHours: ci.sleepHours, energy: ci.energy, soreness: ci.soreness } : undefined);
 }

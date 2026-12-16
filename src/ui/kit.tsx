@@ -225,6 +225,23 @@ export function ListRow({ icon, iconColor, pic, title, sub, right, rightColor, o
   );
 }
 
+/** On/off switch in the v4 colours. */
+export function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityState={{ checked: on }}
+      hitSlop={8}
+      onPress={() => {
+        tap();
+        onChange(!on);
+      }}
+      style={{ width: 48, height: 28, borderRadius: 14, padding: 3, backgroundColor: on ? C.accent : C.control, borderWidth: 1, borderColor: on ? C.accent : C.controlBorder, justifyContent: 'center' }}>
+      <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: on ? C.bg : C.soft, alignSelf: on ? 'flex-end' : 'flex-start' }} />
+    </Pressable>
+  );
+}
+
 /** Round tick for checklists. */
 export function Tick({ on, color = C.accent }: { on: boolean; color?: string }) {
   return (

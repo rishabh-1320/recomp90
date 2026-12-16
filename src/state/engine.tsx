@@ -25,7 +25,15 @@ export function EngineProvider({ children }: { children: ReactNode }) {
       const input = await loadEngineInput(db, today());
       const output = runEngine(input);
       const active = await activeSession(db);
-      await recordDecisions(db, output.decisions.filter((d) => d.tier <= 2), input.params.version);
+      await recordDecisions(
+        db,
+        [
+          ...output.decisions.filter((d) => d.tier <= 2),
+          // One entry per 2-week review, and only when it changes calories.
+          ...output.decisions.filter((d) => d.ruleId.startsWith('nutrition.') && d.ruleId !== 'nutrition.energy' && output.review.kcalChange !== 0).map((d) => ({ ...d, date: output.reviewKey })),
+        ],
+        input.params.version,
+      );
       setState({ input, output, active, error: null });
     } catch (e) {
       setState((s) => ({ ...s, error: e instanceof Error ? e.message : String(e) }));

@@ -2,38 +2,36 @@ import { useCallback, useState } from 'react';
 import { Alert, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { backupNow, backupStatus, chooseBackupFolder, exportAndShare, setFreq, type BackupStatus } from '@/integrations/autobackup';
+import { backupLog, backupNow, backupStatus, chooseBackupFolder, exportAndShare, setFreq, type BackupStatus, type LogRow } from '@/integrations/autobackup';
 import { formatBytes, nextSlot, type BackupFreq } from '@/data/backupPlan';
-import { Btn, Card, Chip, Loading, Row, Screen, T } from '@/ui/kit';
+import { Btn, Card, Hero, ListRow, Loading, Num, Option, PageHeader, Screen, Seg, Sep, T, Title } from '@/ui/kit';
 import { agoLabel, whenLabel } from '@/ui/format';
-import { C, S } from '@/ui/theme';
+import { C } from '@/ui/theme';
 
-const FREQ_LABEL: Record<BackupFreq, string> = { nightly: 'Every night at 2:00 AM', weekly: 'Every Monday at 2:00 AM', manual: 'Only when you tap Back up now' };
+const FREQ_LABEL: Record<BackupFreq, string> = { nightly: 'Auto · every night 2:00 AM', weekly: 'Auto · Mondays 2:00 AM', manual: 'Manual only' };
 
-function nowMs(): number {
-  return Date.now();
-}
-
+/** Backup: not set up / healthy / failed. One JSON file with all logs, plan and settings. */
 export default function BackupScreen() {
   const db = useSQLiteContext();
   const [st, setSt] = useState<BackupStatus | null>(null);
+  const [log, setLog] = useState<LogRow[]>([]);
   const [busy, setBusy] = useState(false);
-  const [freq, setFreqLocal] = useState<Exclude<BackupFreq, 'manual'>>('nightly');
+  const [freq, setFreqLocal] = useState<BackupFreq>('nightly');
+  const [where, setWhere] = useState<'folder' | 'manual'>('folder');
   const [now, setNow] = useState(0);
 
   const load = useCallback(async () => {
     const s = await backupStatus(db);
     setSt(s);
+    setLog(await backupLog(db, 30));
     if (s.freq !== 'manual') setFreqLocal(s.freq);
-    setNow(nowMs());
+    setNow(Date.now());
   }, [db]);
-
   useFocusEffect(
     useCallback(() => {
       load();
     }, [load]),
   );
-
   if (!st) return <Loading />;
 
   const run = async (fn: () => Promise<void>) => {
@@ -47,133 +45,145 @@ export default function BackupScreen() {
       await load();
     }
   };
-
-  const turnOn = () =>
-    run(async () => {
-      const dir = st.dir ?? (await chooseBackupFolder(db));
-      if (!dir) return;
-      await setFreq(db, freq);
-      await backupNow(db, 'manual');
-    });
-
+  const backUp = () => run(async () => void (await backupNow(db, 'manual')));
+  const share = () => run(() => exportAndShare(db));
   const pickAgain = () =>
     run(async () => {
       if (await chooseBackupFolder(db)) await backupNow(db, 'manual');
     });
-
-  const share = () => run(() => exportAndShare(db));
-
-  const autoNote = (
-    <Card>
-      <T k="label">Also on: Android backup</T>
-      <T k="muted">Android copies this app&apos;s data to your Google account about once a day, when the phone is charging on Wi-Fi. It restores by itself when you set up a new phone with the same account. The backup file below is the one you control.</T>
-    </Card>
+  const androidNote = (
+    <T k="small" color={C.muted}>
+      Also on: Android copies app data to your Google account about once a day while charging on Wi-Fi, and restores it on a new phone with the same account.
+    </T>
   );
 
-  if (!st.supported) {
+  if (!st.supported)
     return (
-      <Screen edges={['bottom']}>
-        <Card>
-          <T k="h3">Backup works on the phone app</T>
-          <T k="muted">Open Recomp90 on your Android phone to set up nightly backups.</T>
-        </Card>
+      <Screen header={<PageHeader />}>
+        <Title title="Backup" />
+        <Hero sub="Backup works in the phone app. Open Recomp90 on your Android phone to set it up." />
+        <Btn kind="secondary" title="Share a backup file" onPress={share} />
       </Screen>
     );
-  }
 
   // Not set up.
   if (!st.dir || (st.freq === 'manual' && st.state === 'off')) {
+    const turnOn = () =>
+      run(async () => {
+        if (where === 'manual') {
+          await setFreq(db, 'manual');
+          await exportAndShare(db);
+          return;
+        }
+        const dir = st.dir ?? (await chooseBackupFolder(db));
+        if (!dir) return;
+        await setFreq(db, freq);
+        await backupNow(db, 'manual');
+      });
     return (
-      <Screen edges={['bottom']} footer={<Btn title="Turn on backup" disabled={busy} onPress={turnOn} />}>
-        <T k="h1">Back up your data</T>
-        <T k="muted">Everything lives on this phone. A backup is one small file with all your workouts, food, weight and settings. Restore it on any phone.</T>
-        <Card>
-          <T k="label">1. Where to save</T>
-          <T>Pick a folder. A new file goes there every time.</T>
-          <T k="muted">Best: make a folder called Recomp90 in Downloads. For a cloud copy, pick a folder that a sync app (like Google Drive&apos;s Backup or Autosync) uploads, or use Share a file below.</T>
-          {st.dir ? <T k="small" color={C.accent}>Folder: {st.dirLabel}</T> : null}
+      <Screen header={<PageHeader />} footer={<Btn title={where === 'manual' ? 'Export a file now' : 'Turn on backup'} disabled={busy} onPress={turnOn} />}>
+        <Title title="Backup" />
+        <Hero tone="warn" eyebrow="Not set up" sub="No backup yet. Data lives only on this phone." />
+        <Card title="Pick where to save">
+          <Option icon="folder" title="A folder on this phone" sub="Downloads/Recomp90, or a folder a sync app uploads · recommended" selected={where === 'folder'} onPress={() => setWhere('folder')} />
+          <Option icon="share" title="Manual only" sub="Export a file when you want: Drive, email, WhatsApp" selected={where === 'manual'} onPress={() => setWhere('manual')} />
+          <T k="small" color={C.muted}>
+            {"Google Drive usually can't be picked as a folder. Use a synced folder or Share a file."}
+          </T>
         </Card>
-        <Card>
-          <T k="label">2. How often</T>
-          <Row style={{ flexWrap: 'wrap' }}>
-            <Chip label="Nightly" selected={freq === 'nightly'} onPress={() => setFreqLocal('nightly')} />
-            <Chip label="Weekly" selected={freq === 'weekly'} onPress={() => setFreqLocal('weekly')} />
-          </Row>
-          <T k="muted">{FREQ_LABEL[freq]}. If the phone was off, it runs next time you open the app. Keeps the last 8 files and 8 weekly copies.</T>
-        </Card>
-        <Card>
-          <T k="label">Or by hand</T>
-          <T k="muted">Send a backup file to Google Drive, email or WhatsApp yourself.</T>
-          <Btn kind="secondary" title="Share a backup file" disabled={busy} onPress={share} />
-        </Card>
+        {where === 'folder' ? (
+          <Card title="How often">
+            <Seg
+              options={[
+                { value: 'nightly', label: 'Nightly' },
+                { value: 'weekly', label: 'Weekly' },
+              ]}
+              value={freq === 'manual' ? 'nightly' : freq}
+              onChange={setFreqLocal}
+            />
+            <T k="small" color={C.muted}>
+              If the phone was off, it runs next time you open the app. Keeps the last 8 files and 8 weekly copies.
+            </T>
+          </Card>
+        ) : null}
         <Btn kind="ghost" title="Restore from a backup" onPress={() => router.push('/restore')} />
-        {autoNote}
+        {androidNote}
       </Screen>
     );
   }
 
   const failed = st.state === 'failed';
   const last = st.lastOk;
+  const fails = (() => {
+    let n = 0;
+    for (const r of log.filter((x) => x.kind === 'auto' || x.kind === 'manual')) {
+      if (r.ok) break;
+      n++;
+    }
+    return n;
+  })();
+  const okCount = log.filter((r) => r.ok && (r.kind === 'auto' || r.kind === 'manual' || r.kind === 'export')).length;
+  const badCount = log.filter((r) => !r.ok).length;
+
+  if (failed)
+    return (
+      <Screen header={<PageHeader />} footer={<Btn title="Retry backup" disabled={busy} onPress={backUp} />}>
+        <Title title="Backup" />
+        <Hero tone="warn" eyebrow={fails > 1 ? `Last ${fails} backups failed` : 'Last backup failed'} title={st.failure ?? 'Backup failed'} sub={last ? `Last good backup: ${whenLabel(last.at)}.` : 'No good backup yet.'} />
+        <Card pad={false}>
+          <ListRow icon="folder" title="Pick the folder again" sub="Fixes access" onPress={pickAgain} />
+          <Sep />
+          <ListRow icon="share" title="Export file now" sub="Share to anywhere" onPress={share} />
+          <Sep />
+          <ListRow icon="list" title="Backup log" sub={`${okCount} OK · ${badCount} failed`} onPress={() => router.push('/backup-log')} />
+        </Card>
+        {androidNote}
+      </Screen>
+    );
 
   return (
-    <Screen
-      edges={['bottom']}
-      footer={
-        failed ? (
-          <Btn title="Retry backup" disabled={busy} onPress={() => run(async () => void (await backupNow(db, 'manual')))} />
-        ) : (
-          <Btn title={busy ? 'Backing up…' : 'Back up now'} disabled={busy} onPress={() => run(async () => void (await backupNow(db, 'manual')))} />
-        )
-      }>
-      <Card accent={failed ? C.red : st.state === 'stale' ? C.yellow : C.accent}>
-        <T k="h2" color={failed ? C.red : undefined}>{failed ? 'Last backup failed' : st.state === 'stale' ? 'Backup is overdue' : 'Backups are on'}</T>
-        {failed ? <T>{st.failure}</T> : null}
-        {last ? (
-          <T k="muted">
-            {failed ? 'Last good backup: ' : 'Last backup: '}
-            {whenLabel(last.at)} ({agoLabel(last.at, now)})
-            {last.bytes ? ` · ${formatBytes(last.bytes)}` : ''}
-            {last.rows ? ` · ${last.rows} records` : ''}
+    <Screen header={<PageHeader />}>
+      <Title eyebrow={FREQ_LABEL[st.freq]} title="Backup" />
+      <Hero eyebrow={st.state === 'stale' ? 'Overdue' : 'Backed up'}>
+        <Num value={last?.bytes ? formatBytes(last.bytes).split(' ')[0] : '–'} unit={last?.bytes ? formatBytes(last.bytes).split(' ')[1] : ''} size={34} />
+        <T k="small" color={C.soft}>
+          {last ? `${whenLabel(last.at)} (${agoLabel(last.at, now)})${last.rows ? ` · ${last.rows} logs` : ''}` : 'No backup yet.'}
+        </T>
+        {st.freq !== 'manual' ? (
+          <T k="small" color={C.muted}>
+            {`Next: ${whenLabel(nextSlot(st.freq, new Date(now || 0)).toISOString())}`}
           </T>
-        ) : (
-          <T k="muted">No backup yet.</T>
-        )}
-        {!failed && st.freq !== 'manual' ? <T k="muted">Next: {whenLabel(nextSlot(st.freq, new Date(now || 0)).toISOString())}</T> : null}
+        ) : null}
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <Btn grow small title={busy ? 'Backing up…' : 'Back up now'} disabled={busy} onPress={backUp} />
+          <Btn grow small kind="secondary" title="Restore" onPress={() => router.push('/restore')} />
+        </View>
+      </Hero>
+      <Card pad={false}>
+        <ListRow icon="folder" title="Location" sub={st.dirLabel ?? 'Not set'} right="Change" onPress={pickAgain} />
+        <Sep />
+        <ListRow icon="refresh" title="Keep" sub="Last 8 backups" chevron={false} />
+        <Sep />
+        <ListRow icon="calendar" title="Also weekly file" sub="One copy a week, kept 8 weeks" chevron={false} />
+        <Sep />
+        <ListRow icon="list" title="Backup log" sub={badCount ? `${okCount} OK · ${badCount} failed` : `${okCount} backups · all OK`} onPress={() => router.push('/backup-log')} />
       </Card>
-
-      {failed ? (
-        <Card>
-          <T k="label">How to fix</T>
-          <Btn kind="secondary" title="Pick the folder again" disabled={busy} onPress={pickAgain} />
-          <Btn kind="secondary" title="Share a backup file now" disabled={busy} onPress={share} />
-        </Card>
-      ) : null}
-
-      <Card>
-        <T k="label">Saved to</T>
-        <Row style={{ justifyContent: 'space-between' }}>
-          <T style={{ flex: 1 }}>{st.dirLabel}</T>
-          <Btn small kind="ghost" title="Change" disabled={busy} onPress={pickAgain} />
-        </Row>
-        <T k="muted">Keeps the last 8 files, plus one weekly copy for 8 weeks.</T>
+      <Card title="How often">
+        <Seg
+          options={[
+            { value: 'nightly', label: 'Nightly' },
+            { value: 'weekly', label: 'Weekly' },
+            { value: 'manual', label: 'Manual' },
+          ]}
+          value={st.freq}
+          onChange={(f) => run(() => setFreq(db, f))}
+        />
       </Card>
-
-      <Card>
-        <T k="label">How often</T>
-        <Row style={{ flexWrap: 'wrap' }}>
-          {(['nightly', 'weekly', 'manual'] as const).map((f) => (
-            <Chip key={f} label={f === 'nightly' ? 'Nightly' : f === 'weekly' ? 'Weekly' : 'Manual only'} selected={st.freq === f} onPress={() => run(() => setFreq(db, f))} />
-          ))}
-        </Row>
-        <T k="muted">{FREQ_LABEL[st.freq]}. Missed backups run when you next open the app.</T>
-      </Card>
-
-      <View style={{ gap: S.sm }}>
-        <Btn kind="secondary" title="Restore from a backup" onPress={() => router.push('/restore')} />
-        <Btn kind="secondary" title="Share a backup file" disabled={busy} onPress={share} />
-        <Btn kind="ghost" title="Backup log" onPress={() => router.push('/backup-log')} />
-      </View>
-      {autoNote}
+      <Btn kind="secondary" icon="share" title="Share a backup file" disabled={busy} onPress={share} />
+      <T k="small" color={C.muted}>
+        One JSON file. All logs, plan, settings. Restore on any phone.
+      </T>
+      {androidNote}
     </Screen>
   );
 }

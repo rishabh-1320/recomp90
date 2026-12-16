@@ -5,7 +5,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { addDays, adjustGoal, evaluateGoal, personalGoal, type Goal } from '@/engine';
 import { getGoalCycle, recentDecisions, saveGoalCycle, type GoalCycleRecord } from '@/data/repo';
 import { useEngine } from '@/state/engine';
-import { Btn, Card, Chip, Loading, ProgressBar, Row, Screen, T } from '@/ui/kit';
+import { Btn, Card, Chip, Loading, Meter, PageHeader, Row, Screen, T, Title } from '@/ui/kit';
 import { dayMonth } from '@/ui/format';
 import { C, S } from '@/ui/theme';
 
@@ -67,14 +67,11 @@ export default function GoalsScreen() {
   const wins = output.lifts.filter((l) => l.status === 'progressing').map((l) => l.name);
 
   return (
-    <Screen edges={['bottom']}>
-      <T k="muted">
-        Cycle {cyc.index + 1}: {dayMonth(cyc.start)} to {dayMonth(cyc.end)}. Goals are sized to be about 70% likely.
-      </T>
+    <Screen header={<PageHeader over={`Cycle ${cyc.index + 1}`} />}>
+      <Title eyebrow={`${dayMonth(cyc.start)} – ${dayMonth(cyc.end)}`} title="2-week goals" sub="Sized to be about 70% likely. Missed goals are information, not failure." />
 
       {showReview ? (
-        <Card accent={C.blue}>
-          <T k="h3">Last 2 weeks</T>
+        <Card accent={C.blue} title="Last 2 weeks">
           {prevEval.map(({ g, p }) => (
             <T key={g.id} color={p.hit ? C.accent : p.paused ? C.yellow : C.muted}>
               {p.hit ? 'Hit' : p.paused ? 'Paused' : 'Missed'}: {g.title} ({p.label})
@@ -98,8 +95,7 @@ export default function GoalsScreen() {
       ) : null}
 
       {draft ? (
-        <Card>
-          <T k="h3">Proposed goals</T>
+        <Card title="Proposed goals">
           <T k="muted">Make each one easier or harder, drop it, or add your own.</T>
           {draft.map((g, i) => (
             <View key={g.id} style={{ gap: S.xs }}>
@@ -119,24 +115,19 @@ export default function GoalsScreen() {
             onChangeText={setPersonal}
             placeholder="e.g. Cook dinner at home 5 nights"
             placeholderTextColor={C.dim}
-            style={{ color: C.text, borderWidth: 1, borderColor: C.border, borderRadius: 8, padding: 10 }}
+            style={{ color: C.text, borderWidth: 1, borderColor: C.controlBorder, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, fontSize: 15 }}
           />
           <Btn title="Accept goals" onPress={accept} />
         </Card>
       ) : null}
 
       {record ? (
-        <Card>
-          <T k="h3">This cycle</T>
+        <Card title="This cycle">
           {record.goals.map((g) => {
             const p = evaluateGoal(g, input, cyc.start, cyc.end, record.done.includes(g.id));
             return (
               <View key={g.id} style={{ gap: S.xs }}>
-                <Row style={{ justifyContent: 'space-between' }}>
-                  <T style={{ flex: 1 }}>{g.title}</T>
-                  <T k="muted">{p.paused ? 'paused' : p.label}</T>
-                </Row>
-                <ProgressBar progress={p.progress} color={p.hit ? C.accent : p.paused ? C.yellow : C.blue} />
+                <Meter label={g.title} value={Math.round(p.progress * 100)} target={100} unit="%" color={p.hit ? C.accent : p.paused ? C.yellow : C.blue} note={p.paused ? 'Paused' : p.label} fmt={(v) => String(v)} />
                 {g.kind === 'personal' ? <Chip label={record.done.includes(g.id) ? 'Done' : 'Mark done'} selected={record.done.includes(g.id)} onPress={() => toggleDone(g.id)} /> : null}
               </View>
             );
@@ -149,7 +140,6 @@ export default function GoalsScreen() {
         </Card>
       ) : null}
 
-      <Btn kind="ghost" title="Back" onPress={() => router.back()} />
     </Screen>
   );
 }

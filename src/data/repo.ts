@@ -515,7 +515,11 @@ export async function recordDecisions(db: SQLiteDatabase, decisions: Decision[],
 }
 
 export async function recentDecisions(db: SQLiteDatabase, limit = 50) {
-  return db.getAllAsync<{ date: string; rule_id: string; tier: number; explanation: string }>('SELECT date, rule_id, tier, explanation FROM decisions ORDER BY id DESC LIMIT ?', limit);
+  return db.getAllAsync<{ id: number; date: string; rule_id: string; tier: number; explanation: string; target: string | null }>('SELECT id, date, rule_id, tier, explanation, target FROM decisions ORDER BY date DESC, id DESC LIMIT ?', limit);
+}
+
+export async function deleteDecision(db: SQLiteDatabase, id: number): Promise<void> {
+  await db.runAsync('DELETE FROM decisions WHERE id = ?', id);
 }
 
 // ---------- engine input ----------

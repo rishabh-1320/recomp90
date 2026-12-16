@@ -51,6 +51,19 @@ export async function connectHealth(db: SQLiteDatabase): Promise<number> {
   return granted.length;
 }
 
+/** Record types this app may read right now (empty when off or not Android). */
+export async function grantedTypes(): Promise<string[]> {
+  const m = hc();
+  if (!m) return [];
+  try {
+    await m.initialize();
+    const g = await m.getGrantedPermissions();
+    return [...new Set(g.filter((p) => 'recordType' in p && p.accessType === 'read').map((p) => (p as { recordType: string }).recordType))];
+  } catch {
+    return [];
+  }
+}
+
 export function openHealthSettings(): void {
   hc()?.openHealthConnectSettings();
 }

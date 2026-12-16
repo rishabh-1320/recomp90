@@ -17,13 +17,13 @@ export interface Reminder {
 }
 
 export const DEFAULT_REMINDERS: Reminder[] = [
-  { id: 'wake', title: 'Wake-up hydration', body: '500 ml water + a pinch of salt.', hour: 6, minute: 45, enabled: true },
-  { id: 'pregym', title: 'Pre-gym fuel', body: 'Banana + black coffee.', hour: 7, minute: 15, enabled: true },
-  { id: 'warmup', title: 'Gym in 5 minutes', body: 'Start the 5-minute mobility warm-up.', hour: 7, minute: 55, enabled: true },
-  { id: 'postgym', title: 'Post-gym shake', body: 'Whey + 5 g creatine. Log your workout while it is fresh.', hour: 9, minute: 5, enabled: true },
-  { id: 'lunch', title: 'Lunch protein check', body: 'Did lunch have its protein bolt-on?', hour: 13, minute: 30, enabled: true },
-  { id: 'dinner', title: 'Dinner protein check', body: 'Log today’s meals in the Food tab.', hour: 20, minute: 30, enabled: true },
-  { id: 'sleep', title: 'Wind down', body: 'Protect 7–8 hours of sleep.', hour: 22, minute: 0, enabled: true },
+  { id: 'wake', title: 'Wake + check-in', body: '500 ml water, then a 20-second check-in.', hour: 6, minute: 45, enabled: true },
+  { id: 'pregym', title: 'Pre-gym meal', body: 'Banana + black coffee.', hour: 7, minute: 15, enabled: true },
+  { id: 'warmup', title: 'Leave for gym', body: 'Gym at 8. Warm-up is ready in the app.', hour: 7, minute: 55, enabled: true },
+  { id: 'postgym', title: 'Shake + log workout', body: 'Whey + 5 g creatine. Log your workout while it is fresh.', hour: 9, minute: 5, enabled: true },
+  { id: 'lunch', title: 'Lunch', body: 'Did lunch have its protein bolt-on?', hour: 13, minute: 30, enabled: true },
+  { id: 'dinner', title: 'Dinner', body: 'Log today’s meals in the Food tab.', hour: 20, minute: 30, enabled: true },
+  { id: 'sleep', title: 'Wind down · log day', body: 'Close the day in Today. Protect 7–8 hours of sleep.', hour: 22, minute: 0, enabled: true },
   { id: 'weekly', title: 'Weekly check-in', body: 'Fasted weight, waist, and your bi-weekly goals.', hour: 7, minute: 0, enabled: true, weekday: 2 },
 ];
 
@@ -65,7 +65,10 @@ export async function loadReminders(db: SQLiteDatabase): Promise<Reminder[]> {
   const saved = await getKv<Reminder[]>(db, 'reminders');
   if (!saved) return DEFAULT_REMINDERS;
   // Keep reminders added in later app versions.
-  return DEFAULT_REMINDERS.map((d) => saved.find((s) => s.id === d.id) ?? d);
+  return DEFAULT_REMINDERS.map((d) => {
+    const s = saved.find((x) => x.id === d.id);
+    return s ? { ...s, title: d.title, body: d.body } : d;
+  });
 }
 
 /** Rest-over alert that fires even with the phone locked. Returns the notification id. */
