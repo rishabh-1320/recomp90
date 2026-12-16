@@ -31,6 +31,23 @@ export const C = {
   /** Rose: pain, discard, failure. */
   red: '#FDA4AF',
   orange: '#FDBA74',
+  /** Secondary text on glass (labels inside cards). */
+  soft: '#C9D2D4',
+  /** Light teal for eyebrows and live dots. */
+  tealLight: '#99F6E4',
+  glass: 'rgba(255,255,255,0.05)',
+  glassBorder: 'rgba(255,255,255,0.09)',
+  pill: 'rgba(255,255,255,0.07)',
+  pillBorder: 'rgba(255,255,255,0.10)',
+  track: 'rgba(255,255,255,0.08)',
+} as const;
+
+/** v4 backgrounds (CSS gradients, rendered natively by RN 0.88 backgroundImage). */
+export const G = {
+  screen: 'radial-gradient(70% 30% at 15% -5%, rgba(45,212,191,0.16), transparent 70%), radial-gradient(60% 28% at 95% 0%, rgba(139,124,246,0.16), transparent 70%)',
+  hero: 'radial-gradient(80% 70% at 90% 0%, rgba(139,124,246,0.45), transparent 65%), radial-gradient(90% 80% at 0% 100%, rgba(45,212,191,0.42), transparent 65%), linear-gradient(150deg, #12222A, #0B1116)',
+  card: 'linear-gradient(180deg, rgba(255,255,255,0.055), rgba(255,255,255,0.025))',
+  warn: 'radial-gradient(90% 80% at 0% 100%, rgba(253,164,175,0.30), transparent 65%), linear-gradient(150deg, #241418, #0B1116)',
 } as const;
 
 /** Role aliases, so screens say what a colour means. */

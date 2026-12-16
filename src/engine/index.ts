@@ -18,3 +18,4 @@ export { buildDayMeals, estimateIntake, intakeFromDailyAnswer, type DayMealPlan,
 export type { NutritionReview } from './models/review';
 export { proposeGoals, evaluateGoal, cycleOf, adjustGoal, personalGoal, CYCLE_DAYS, type Goal, type GoalProgress, type GoalMetric } from './models/goals';
 export { tuneParams, LIGHT_LAYOUT, dislikedExercises, dietBreakDue, lowAdherence, pullupCountdown, type PlateauOffer } from './models/coaching';
+export { howTo, musclesWorked, MUSCLE_NAME, PATTERN_NAME, type HowTo } from './knowledge/howto';

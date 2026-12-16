@@ -140,6 +140,10 @@ export interface Profile {
   pausedReps?: Record<string, ISODate>;
   /** Diet break: eat at maintenance until this date. */
   maintenanceUntil?: ISODate;
+  /** Coach mode chosen by the user (Normal when unset or past the end date). */
+  mode?: { kind: 'travel' | 'sick' | 'deload'; until: ISODate };
+  /** Deload mode: forces a deload week until this date. */
+  deloadUntil?: ISODate;
 }
 
 /** Self-tuned or user-set values. Versioned by the app. */
@@ -204,6 +208,7 @@ export interface SessionLog {
   loggedLive: boolean;
   sets: SetLog[];
   painFlags?: string[];
+  notes?: string;
 }
 
 export interface RunLog {

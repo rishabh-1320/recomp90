@@ -23,11 +23,11 @@ export interface FoodItem {
 }
 
 export const SLOT_INFO: Record<MealSlot, { label: string; time: string }> = {
-  preGym: { label: 'Pre-gym', time: '7:15 AM' },
-  postGym: { label: 'Post-gym shake', time: '9:00 AM' },
+  preGym: { label: 'Pre-gym snack', time: '7:15 AM' },
+  postGym: { label: 'Protein shake', time: '9:00 AM' },
   breakfast: { label: 'Breakfast', time: '9:45 AM' },
   lunch: { label: 'Lunch', time: '1:30 PM' },
-  snack: { label: 'Desk snack', time: '5:00 PM' },
+  snack: { label: 'Snack', time: '5:00 PM' },
   dinner: { label: 'Dinner', time: '8:30 PM' },
 };
 

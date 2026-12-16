@@ -85,6 +85,10 @@ function safetyPause(input: EngineInput): { reason: string } | null {
   if (recent.some((c) => c.medicalRedFlag)) {
     return { reason: 'You reported a medical red flag (chest pain, fainting, numbness or severe breathlessness). Training is paused. Please get checked by a doctor, then clear the flag in Settings.' };
   }
+  const m = input.profile.mode;
+  if (m?.kind === 'sick' && m.until >= input.today) {
+    return { reason: `Sick mode until ${m.until}. Training paused: rest, eat well, and walk if you feel up to it. The program week waits for you.` };
+  }
   if (recent.some((c) => c.date === input.today && (c.tags ?? []).includes('sickBelowNeck'))) {
     return { reason: 'Illness below the neck (fever, chest, stomach): no training today. Gap rules apply when you return.' };
   }
@@ -148,7 +152,8 @@ function context(input: EngineInput): Context {
   const pos = blockPosition(pw, input.params);
   const load = loadState(input.sessions, input.runs, input.today);
   const lifts = liftSummaries(input);
-  const early = pos.isDeload ? null : earlyDeload(input, load, lifts);
+  const forced = !!input.profile.deloadUntil && input.profile.deloadUntil >= input.today;
+  const early = pos.isDeload ? null : forced ? 'Deload mode on: about half the sets, same weights, 3+ reps left.' : earlyDeload(input, load, lifts);
   return {
     testWeek: pos.isDeload && pos.block % 3 === 0,
     pw,

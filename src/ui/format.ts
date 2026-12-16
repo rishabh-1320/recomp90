@@ -13,10 +13,55 @@ export function loadLabel(e: { exerciseId: string; loadKg: number | null }): str
   return kg(e.loadKg);
 }
 
+/** Plain words: "4 sets of 8 reps", never "4 × 8". */
+export function setsOf(sets: number, reps: number | string, perSide?: boolean): string {
+  return `${sets} ${sets === 1 ? 'set' : 'sets'} of ${reps} reps${perSide ? ' a side' : ''}`;
+}
+
+/** "4 sets of 8 reps · 42.5 kg" */
 export function prescriptionLine(e: PlannedExercise): string {
   const ex = getExercise(e.exerciseId);
-  const reps = e.repMin === e.repMax ? `${e.repMin}` : `${e.repMin}–${e.repMax}`;
-  return `${e.sets} × ${reps}${ex.perSide ? '/side' : ''} · aim ${e.targetReps} · RIR ${e.targetRir} · ${loadLabel(e)}`;
+  const load = e.loadKg == null ? 'find your weight' : ex.loadType === 'assisted' ? `${kg(e.loadKg)} help` : loadLabel(e);
+  return `${setsOf(e.sets, e.targetReps, ex.perSide)} · ${load}`;
+}
+
+/** "7:15" from "07:15" or minutes. */
+export function clock(min: number, ampm = false): string {
+  const h24 = Math.floor(min / 60) % 24;
+  const m = String(Math.round(min % 60)).padStart(2, '0');
+  const h = h24 % 12 || 12;
+  return ampm ? `${h}:${m} ${h24 >= 12 ? 'PM' : 'AM'}` : `${h}:${m}`;
+}
+
+export function hhmmToMin(t: string): number {
+  const m = t.match(/(\d+):(\d+)\s*(AM|PM)?/i);
+  if (!m) return 0;
+  let h = Number(m[1]);
+  if (m[3]) h = (h % 12) + (m[3].toUpperCase() === 'PM' ? 12 : 0);
+  return h * 60 + Number(m[2]);
+}
+
+/** "Tuesday, 15 Dec" */
+export function longDate(d: ISODate): string {
+  const x = parse(d);
+  return `${DAYS[x.getUTCDay()]}, ${x.getUTCDate()} ${MONTHS[x.getUTCMonth()]}`;
+}
+
+export function weekdayLong(d: ISODate): string {
+  return DAYS[parse(d).getUTCDay()];
+}
+
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+/** "7:10" per km from minutes per km. */
+export function pace(minPerKm: number): string {
+  if (!Number.isFinite(minPerKm) || minPerKm <= 0) return '–';
+  const s = Math.round(minPerKm * 60);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+export function n0(v: number): string {
+  return Math.round(v).toLocaleString('en-IN');
 }
 
 export function dayLabel(d: ISODate): string {

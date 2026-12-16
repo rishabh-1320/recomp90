@@ -232,7 +232,7 @@ export async function completeSession(db: SQLiteDatabase, id: string, args: { se
   await db.withTransactionAsync(async () => {
     await db.runAsync('DELETE FROM set_logs WHERE session_id = ? AND done = 0', id);
     await db.runAsync(
-      `UPDATE sessions SET status = 'completed', session_rpe = ?, duration_min = ?, notes = ?, completed_at = ? WHERE id = ?`,
+      `UPDATE sessions SET status = 'completed', session_rpe = ?, duration_min = ?, notes = COALESCE(?, notes), completed_at = ? WHERE id = ?`,
       args.sessionRpe,
       args.durationMin,
       args.notes ?? null,
@@ -240,6 +240,42 @@ export async function completeSession(db: SQLiteDatabase, id: string, args: { se
       id,
     );
   });
+}
+
+export async function setSessionNote(db: SQLiteDatabase, id: string, note: string): Promise<void> {
+  await db.runAsync('UPDATE sessions SET notes = ? WHERE id = ?', note.trim() || null, id);
+}
+
+/** Move an exercise block to a new position (swaps ord values). */
+export async function moveExercise(db: SQLiteDatabase, sessionId: string, fromOrd: number, toOrd: number): Promise<void> {
+  if (fromOrd === toOrd) return;
+  await db.withTransactionAsync(async () => {
+    await db.runAsync('UPDATE set_logs SET ord = -1 WHERE session_id = ? AND ord = ?', sessionId, fromOrd);
+    await db.runAsync('UPDATE set_logs SET ord = ? WHERE session_id = ? AND ord = ?', fromOrd, sessionId, toOrd);
+    await db.runAsync('UPDATE set_logs SET ord = ? WHERE session_id = ? AND ord = -1', toOrd, sessionId);
+  });
+}
+
+/** Add a new exercise at the end of a session. */
+export async function addExerciseToSession(db: SQLiteDatabase, sessionId: string, exerciseId: string, sets: number, reps: number, weightKg: number): Promise<void> {
+  const row = await db.getFirstAsync<{ n: number | null }>('SELECT MAX(ord) AS n FROM set_logs WHERE session_id = ?', sessionId);
+  const ord = (row?.n ?? -1) + 1;
+  for (let i = 0; i < sets; i++) {
+    await db.runAsync(
+      `INSERT INTO set_logs (session_id, exercise_id, slot_exercise_id, ord, set_no, weight_kg, reps, rir, done) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 0)`,
+      sessionId,
+      exerciseId,
+      exerciseId,
+      ord,
+      i + 1,
+      weightKg,
+      reps,
+    );
+  }
+}
+
+export async function deleteSets(db: SQLiteDatabase, ids: number[]): Promise<void> {
+  for (const id of ids) await db.runAsync('DELETE FROM set_logs WHERE id = ?', id);
 }
 
 export async function discardSession(db: SQLiteDatabase, id: string): Promise<void> {
@@ -267,6 +303,7 @@ export async function completedSessions(db: SQLiteDatabase): Promise<SessionLog[
     sessionRpe: r.session_rpe ?? undefined,
     durationMin: r.duration_min ?? undefined,
     loggedLive: r.variant === 'live',
+    notes: r.notes ?? undefined,
     sets: (bySession.get(r.id) ?? []).map((s) => ({
       exerciseId: s.exercise_id,
       setNo: s.set_no,
