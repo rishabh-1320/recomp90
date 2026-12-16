@@ -148,6 +148,8 @@ export interface Profile {
   kcalReview?: { key: ISODate; accepted: boolean };
   /** Deload mode: forces a deload week until this date. */
   deloadUntil?: ISODate;
+  /** Weekly menu rotation; Shuffle bumps it. */
+  menuSeed?: number;
 }
 
 /** Self-tuned or user-set values. Versioned by the app. */

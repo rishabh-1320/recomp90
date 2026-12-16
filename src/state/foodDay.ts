@@ -7,6 +7,7 @@ import type { EngineState } from '@/state/engine';
 import { getDayNutrition, getMealLogs, type DayNutrition } from '@/data/repo';
 import { getEntries, loadRecipes, type FoodEntry } from '@/data/food';
 import { useEngine } from '@/state/engine';
+import { rotatedChoices } from './menu';
 
 /** The meal plan for any date: this week's targets, or today's targets for older days. */
 export function planFor(engine: Pick<EngineState, 'input' | 'output'>, date: ISODate, dn: DayNutrition): { plan: DayMealPlan; mode: DietMode; runDay: boolean; dayKind: 'gym' | 'run' | 'rest' } | null {
@@ -27,7 +28,7 @@ export function planFor(engine: Pick<EngineState, 'input' | 'output'>, date: ISO
     dinnerOut: !!dn.dinnerOut,
     week1Ramp: !!input.profile.week1ProteinRamp,
     programWeek: output.programWeek,
-    choices: dn.choices,
+    choices: { ...rotatedChoices(input.profile, mode, date), ...dn.choices },
   });
   return { plan, mode, runDay, dayKind: slot.kind === 'gym' ? 'gym' : slot.kind === 'run' ? 'run' : 'rest' };
 }

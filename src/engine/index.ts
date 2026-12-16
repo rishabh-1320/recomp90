@@ -14,7 +14,7 @@ export * from './knowledge/foodDb';
 export { bodyCompSignal } from './models/bodycomp';
 export * from './knowledge/meals';
 export * from './knowledge/eatingOut';
-export { buildDayMeals, estimateIntake, intakeFromDailyAnswer, type DayMealPlan, type MealLog, type MealStatus, type PlannedMeal } from './planner/nutrition';
+export { allowedInMode, buildDayMeals, estimateIntake, intakeFromDailyAnswer, type DayMealPlan, type MealLog, type MealStatus, type PlannedMeal } from './planner/nutrition';
 export type { NutritionReview } from './models/review';
 export { proposeGoals, evaluateGoal, cycleOf, adjustGoal, personalGoal, CYCLE_DAYS, type Goal, type GoalProgress, type GoalMetric } from './models/goals';
 export { tuneParams, LIGHT_LAYOUT, dislikedExercises, dietBreakDue, lowAdherence, pullupCountdown, type PlateauOffer } from './models/coaching';

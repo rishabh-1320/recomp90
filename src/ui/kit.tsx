@@ -195,7 +195,7 @@ export function TimeRow({ time, title, sub, state = 'open', right, rightColor, o
 }
 
 /** Tappable list row with icon or picture, title, sub, right value and chevron. */
-export function ListRow({ icon, iconColor, pic, title, sub, right, rightColor, onPress, chevron = true, children, danger }: { icon?: IconName; iconColor?: string; pic?: ReactNode; title: string; sub?: string; right?: string; rightColor?: string; onPress?: () => void; chevron?: boolean; children?: ReactNode; danger?: boolean }) {
+export function ListRow({ icon, iconColor, pic, title, sub, right, rightColor, onPress, chevron = true, children, danger, trail }: { icon?: IconName; iconColor?: string; pic?: ReactNode; title: string; sub?: string; right?: string; rightColor?: string; onPress?: () => void; chevron?: boolean; children?: ReactNode; danger?: boolean; trail?: ReactNode }) {
   return (
     <Pressable
       accessibilityRole={onPress ? 'button' : undefined}
@@ -219,8 +219,18 @@ export function ListRow({ icon, iconColor, pic, title, sub, right, rightColor, o
         {children}
       </View>
       {right ? <Text style={{ color: rightColor ?? C.muted, fontSize: 13, fontFamily: F.semi }}>{right}</Text> : null}
+      {trail}
       {onPress && chevron ? <Icon name="chevron" size={16} color={C.muted} /> : null}
     </Pressable>
+  );
+}
+
+/** Round tick for checklists. */
+export function Tick({ on, color = C.accent }: { on: boolean; color?: string }) {
+  return (
+    <View style={{ width: 26, height: 26, borderRadius: 13, borderWidth: 1.5, borderColor: on ? color : C.controlBorder, backgroundColor: on ? color : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+      {on ? <Icon name="check" size={15} color={C.bg} /> : null}
+    </View>
   );
 }
 
